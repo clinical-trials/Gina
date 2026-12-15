@@ -60,7 +60,7 @@
   const addDays=(v,n)=>new Date(Date.parse(v+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
   const qtyEq=(a,b)=>Math.abs(a-b)<0.000001;
   const classLabel=key=>({manufacturer:'Commercial kitchen / manufacturer',lab:'Independent laboratory',personal:'Personal production',patient:'Patient medical enrollment',caregiver:'Caregiver authorization',cpa:'Independent CPA',clinician:'Prescriber verification'}[key]||key[0].toUpperCase()+key.slice(1));
-  function visibleLot(s,l,a){return a.role==='regulator'||l.producerOrg===a.org&&a.role==='producer'||l.manufacturerOrg===a.org&&a.role==='manufacturer'||l.labOrg===a.org&&a.role==='lab'||l.retailOrg===a.org&&a.role==='retailer';}
+  function visibleLot(s,l,a){return a.role==='regulator'||a.role==='producer'&&(l.producerOrg===a.org||l.allocations?.some(x=>x.producerOrg===a.org))||l.manufacturerOrg===a.org&&a.role==='manufacturer'||l.labOrg===a.org&&a.role==='lab'||l.retailOrg===a.org&&a.role==='retailer';}
   function recipientOK(s,sale,day){
     const o=rec(s,'orders',sale.order),p=license(s,o.patientLicense,'patient',day);
     if(sale.recipient===p.id)return true;
@@ -428,7 +428,11 @@
       if(all||a.role==='producer')return r;
       const {availableGrams,evidence,...source}=r;return source;
     });
-    v.lots=s.lots.filter(l=>visibleLot(s,l,a)&&(all||activeOwn(a.role)));
+    v.lots=s.lots.filter(l=>visibleLot(s,l,a)&&(all||activeOwn(a.role))).map(l=>{
+      if(a.role!=='producer'||!l.allocations)return l;
+      const {allocations,producerLicense,producerOrg,...product}=l;
+      return {...product,allocations:allocations.filter(x=>x.producerOrg===a.org)};
+    });
     v.reviews=s.reviews.filter(x=>all||a.role==='clinician'&&activeOwn('clinician')&&scoped(rec(s,'licenses',x.clinicianLicense),a)||a.role==='patient'&&ownPatients.includes(x.patientLicense));
     v.incidents=s.incidents.filter(x=>all||x.reportedBy===a.id);
     v.households=s.households.filter(x=>all||a.role==='personal'&&scoped(rec(s,'licenses',x.license),a));
