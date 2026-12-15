@@ -2,6 +2,7 @@
   'use strict';
   const classes = [
     {id:'producer', label:'Producers', newAwards:12, renewals:6, issueFee:4000, renewalFee:2500, waiver:5, collection:96, term:2},
+    {id:'manufacturer', label:'Manufacturers (commercial kitchens)', newAwards:4, renewals:2, issueFee:3000, renewalFee:1800, waiver:0, collection:95, term:2},
     {id:'lab', label:'Laboratories', newAwards:4, renewals:2, issueFee:3000, renewalFee:1800, waiver:0, collection:98, term:2},
     {id:'retailer', label:'Retailers', newAwards:24, renewals:12, issueFee:2400, renewalFee:1400, waiver:5, collection:95, term:2},
     {id:'courier', label:'Couriers', newAwards:10, renewals:5, issueFee:900, renewalFee:600, waiver:5, collection:95, term:2},
@@ -34,9 +35,13 @@
     return classes.map(({label,...row})=>({...row,enabled:row.id!=='outdoor'}));
   }
   function validate(rows) {
-    if (!Array.isArray(rows)) throw Error('Enter the five license classes and the optional endorsement.');
-    if(rows.length===5&&!rows.some(r=>r?.id==='outdoor')) rows=[...rows,defaults().find(r=>r.id==='outdoor')];
-    if(rows.length!==classes.length)throw Error('Enter each of the five license classes and the optional endorsement once.');
+    if (!Array.isArray(rows)) throw Error('Enter one row per license class and outdoor endorsement.');
+    const legacyLength=rows.length===5||rows.length===6;
+    if(legacyLength&&!rows.some(r=>r?.id==='manufacturer')){
+      const additions=defaults().filter(r=>r.id==='manufacturer'||(rows.length===5&&r.id==='outdoor'));
+      rows=[...rows,...additions.map(r=>({...r,enabled:false}))];
+    }
+    if(rows.length!==classes.length)throw Error('Enter the six license classes and the outdoor endorsement once each.');
     return classes.map(({id,label})=>{
       const candidates=rows.filter(row=>row && row.id===id);
       if(candidates.length!==1 || typeof candidates[0].enabled!=='boolean') throw Error('Each class must occur exactly once with an on/off choice.');
@@ -159,18 +164,27 @@
     const loadButton=btn('Load version'),fresh=btn('Reset to example'),refresh=btn('Refresh history');
     versionControls.append(field('Version to load',load),loadButton,field('Compare draft with',compare),refresh);
     const caption=el('p','fee-note',local?'Offline preview. Versions are kept in this browser.':'Signed-in scenario history is private to your account.');
+    const historical=el('p','fee-note');
+    function explainHistorical(v){
+      historical.hidden=!v||v.rows.length===classes.length;
+      if(!historical.hidden){
+        const added=v.rows.length===5?'the commercial kitchen and outdoor endorsement rows':'the commercial kitchen row';
+        historical.textContent='Version '+v.version+' used an earlier fee schedule. This draft opened with '+added+' switched off to preserve the saved revenue estimate. You can include new activity and save a new version.';
+      }
+    }
+    explainHistorical(latest);
     const stats=el('div','fee-totals');
     const cashStat=el('strong'),cohortStat=el('strong'),diffCash=el('small'),diffCohort=el('small');
     function stat(label,number,delta){const d=el('div','fee-stat');d.append(el('span','',label),number,delta);return d;}
     stats.append(stat('Estimated annual cash receipts',cashStat,diffCash),stat('Annualized cohort contribution',cohortStat,diffCohort));
     const explanations=el('details','fee-help');
-    explanations.append(el('summary','','Forecast assumptions and calculation'),el('p','','Enter new awards and renewals actually due in the modeled fiscal year. The same waived share and collection rate apply to issuance and renewal fees within each class. An inactive class or endorsement contributes zero. Count an outdoor consumption endorsement only as a separate fee actually projected in addition to the premises license. The optional endorsement starts disabled and has a proposed one-year term. The personal permit waiver input includes expected hardship waivers.'),el('p','','Annual cash = (new awards × issuance fee + renewals due × renewal fee) × (1 − waiver share) × collection rate. Divide each class’s receipts by its term for the annualized contribution of that cohort. Totals sum separately rounded class results. This second measure is a comparison figure, not a forecast of the next year or a revenue recognition rule. The proposal uses two-year commercial and one-year personal terms. Other terms are sensitivity tests. Editing a scenario changes no license charge.'));
+    explanations.append(el('summary','','Forecast assumptions and calculation'),el('p','','Enter new awards and renewals actually due in the modeled fiscal year. The same waived share and collection rate apply to issuance and renewal fees within each class. An inactive class or endorsement contributes zero. Count an outdoor consumption endorsement only as a separate fee actually projected in addition to the premises license. The optional endorsement starts disabled and has a proposed one-year term. Each licensed commercial kitchen counts as a manufacturer. The example assumes four new kitchen awards and two renewals in this fiscal year. The personal permit waiver input includes expected hardship waivers.'),el('p','','Annual cash = (new awards × issuance fee + renewals due × renewal fee) × (1 − waiver share) × collection rate. Divide each class’s receipts by its term for the annualized contribution of that cohort. Totals sum separately rounded class results. This second measure is a comparison figure, not a forecast of the next year or a revenue recognition rule. The proposal uses two-year commercial and one-year personal terms. Other terms are sensitivity tests. Editing a scenario changes no license charge.'));
     const grid=el('div','fee-classes');
     const form=el('form','fee-form');form.onsubmit=e=>e.preventDefault();
     form.append(field('Scenario name',name),versionControls,grid);
     const actions=el('div','fee-actions'),save=btn('Save immutable version','fee-primary'),exp=btn('Export draft CSV');
     actions.append(save,exp,fresh);
-    body.replaceChildren(caption,stats,explanations,form,actions,status);
+    body.replaceChildren(caption,historical,stats,explanations,form,actions,status);
     function refreshPicks() {
       const b=compare.value,l=load.value;
       compare.replaceChildren(new Option('No comparison',''));load.replaceChildren(new Option('Choose a saved version',''));
@@ -231,9 +245,9 @@
     compare.addEventListener('change',()=>{baseline=history.versions.find(v=>v.version===Number(compare.value))||null;update();});
     loadButton.onclick=()=>{
       const v=history.versions.find(v=>v.version===Number(load.value));if(!v)return;
-      rows=validate(v.rows);name.value=v.name;pending=null;paint();status.textContent='Loaded v'+v.version+' as an editable draft.';
+      rows=validate(v.rows);explainHistorical(v);name.value=v.name;pending=null;paint();status.textContent='Loaded v'+v.version+' as an editable draft.';
     };
-    fresh.onclick=()=>{rows=defaults();name.value='Illustrative baseline';pending=null;paint();status.textContent='Example inputs restored. Saved versions are preserved.';};
+    fresh.onclick=()=>{rows=defaults();explainHistorical(null);name.value='Illustrative baseline';pending=null;paint();status.textContent='Example inputs restored. Saved versions are preserved.';};
     refresh.onclick=async()=>{
       try{history=await service();pending=null;refreshPicks();update();}catch(error){status.textContent=error.message;}
     };
@@ -243,7 +257,7 @@
         const title=cleanName(name.value);
         busy=true;save.disabled=true;form.inert=true;actions.inert=true;
         pending??={version:history.version,operation:crypto.randomUUID(),name:title,rows:validate(inputs())};
-        history=await service(pending);pending=null;refreshPicks();update();status.textContent='Saved v'+history.version+' · '+title+'.';
+        history=await service(pending);explainHistorical(null);pending=null;refreshPicks();update();status.textContent='Saved v'+history.version+' · '+title+'.';
       } catch(error) {status.textContent=error.message;if(error.status===409)pending=null;}
       finally {busy=false;form.inert=false;actions.inert=false;save.disabled=false;}
     };

@@ -26,9 +26,9 @@ window.ruleChapters=[
   {
     "id": "licenses",
     "title": "License classes and custody",
-    "description": "Five regulated roles, including personal production, from application to recall.",
+    "description": "Producers, commercial kitchens, laboratories, retailers, couriers and personal production, from application to recall.",
     "status": "Preliminary discussion",
-    "search": "license classes and custody five regulated roles, including personal production, from application to recall.",
+    "search": "license classes and custody producers, commercial kitchens, laboratories, retailers, couriers and personal production, from application to recall.",
     "html": "<p><a href=\"https://texas-cannabis-policy-review.yoyoyoyoyoyoyoyoyoyoyo.chatgpt.site/#rules/licenses\">Read this chapter in the private policy review</a></p>"
   },
   {

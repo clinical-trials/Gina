@@ -1,7 +1,7 @@
 /* Shared proposed-program rules. The server supplies the authenticated actor and clock. */
 (function (scope) {
   'use strict';
-  const classes = ['producer','lab','retailer','courier','personal','patient','caregiver','clinician','cpa','board'];
+  const classes = ['producer','manufacturer','lab','retailer','courier','personal','patient','caregiver','clinician','cpa','board'];
   const roles = [...classes,'regulator','applicant','registry'];
   const forms = ['Flower','Oral','Continuity compound'];
   const active = 'Active';
@@ -10,7 +10,7 @@
     rooted:6, flowering:3, dryGrams:30, aflatoxinB1:5, aflatoxinSum:20, ochratoxin:20,
     metals:{flower:{lead:0.5,arsenic:0.2,cadmium:0.2,mercury:0.1},oral:{lead:0.5,arsenic:1.5,cadmium:0.5,mercury:3}}
   };
-  const tables = ['licenses','lots','orders','sales','incidents','findings','households','reviews','assignments','enforcements','events'];
+  const tables = ['licenses','lots','orders','sales','incidents','findings','households','reviews','assignments','enforcements','events','inputs','manifests'];
   const authority={
     applyLicense:['1.1.5','1.2.1','1.3.2','1.3.11'],decideLicense:['1.1.5','1.3.2','1.3.11'],
     registerLot:['1.2.4','1.2.5','1.3.3'],recordTest:['1.3.4','1.4.3','1.4.4','1.4.5'],
@@ -29,6 +29,10 @@
   };
   Object.assign(authority,{updatePatient:['1.2.1','1.2.3'],renewLicense:['1.2.1','1.3.2'],decideRenewal:['1.2.1','1.3.2'],migratePatient:['1.1.7','1.2.1'],reviewChart:['1.2.2','1.2.3'],assignAudit:['1.8.1','1.8.2'],appointBoard:['1.1.3'],establishInfraction:['1.9.1','1.10.1','1.10.2']});
   Object.assign(permit,{updatePatient:['patient'],renewLicense:classes.filter(x=>x!=='board'),decideRenewal:['regulator'],migratePatient:['registry'],reviewChart:['clinician'],appointBoard:['regulator'],assignAudit:['regulator'],establishInfraction:['regulator']});
+  const supplyRoles={registerInput:['producer'],clearInput:['regulator'],createInputManifest:['producer'],dispatchManifest:['courier'],receiveManifest:['manufacturer','retailer'],resolveManifest:['regulator'],manufactureBatch:['manufacturer'],createFinishedManifest:['manufacturer'],recallInput:['regulator']};
+  for(const [action,roles] of Object.entries(supplyRoles)){
+    permit[action]=roles;authority[action]=['1.3.12','1.3.3','1.3.4','1.9.2'];
+  }
   const empty=()=>Object.fromEntries(tables.map(k=>[k,[]]));
   const initial=()=>({schema:1,sequence:0,...empty()});
   function check(test,message){if(!test)throw Error(message);}
@@ -52,11 +56,11 @@
   const num=(c,key,max=1000000,min=0)=>number(c[key],min,max,key);
   const units=(c,key,min=1)=>number(c[key],min,1000000,key,true);
   function termEnd(start,years){const d=new Date(start+'T12:00:00Z');d.setUTCFullYear(d.getUTCFullYear()+years);return addDays(d.toISOString().slice(0,10),-1);}
-  function terms(cls){const t={patient:[0,0,2],lab:[3000,1800,2],producer:[4000,2500,2],retailer:[2400,1400,2],courier:[900,600,2],personal:[40,30,1]}[cls]||[0,0,1];return scope.credentialFeeSchedule?.[cls]||{initial:t[0],renewal:t[1],years:t[2]};}
+  function terms(cls){const t={patient:[0,0,2],lab:[3000,1800,2],producer:[4000,2500,2],manufacturer:[3000,1800,2],retailer:[2400,1400,2],courier:[900,600,2],personal:[40,30,1]}[cls]||[0,0,1];return scope.credentialFeeSchedule?.[cls]||{initial:t[0],renewal:t[1],years:t[2]};}
   const addDays=(v,n)=>new Date(Date.parse(v+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
   const qtyEq=(a,b)=>Math.abs(a-b)<0.000001;
-  const classLabel=key=>({lab:'Independent laboratory',personal:'Personal production',patient:'Patient medical enrollment',caregiver:'Caregiver authorization',cpa:'Independent CPA',clinician:'Prescriber verification'}[key]||key[0].toUpperCase()+key.slice(1));
-  function visibleLot(s,l,a){return a.role==='regulator'||l.producerOrg===a.org&&a.role==='producer'||l.labOrg===a.org&&a.role==='lab'||l.retailOrg===a.org&&a.role==='retailer';}
+  const classLabel=key=>({manufacturer:'Commercial kitchen / manufacturer',lab:'Independent laboratory',personal:'Personal production',patient:'Patient medical enrollment',caregiver:'Caregiver authorization',cpa:'Independent CPA',clinician:'Prescriber verification'}[key]||key[0].toUpperCase()+key.slice(1));
+  function visibleLot(s,l,a){return a.role==='regulator'||l.producerOrg===a.org&&a.role==='producer'||l.manufacturerOrg===a.org&&a.role==='manufacturer'||l.labOrg===a.org&&a.role==='lab'||l.retailOrg===a.org&&a.role==='retailer';}
   function recipientOK(s,sale,day){
     const o=rec(s,'orders',sale.order),p=license(s,o.patientLicense,'patient',day);
     if(sale.recipient===p.id)return true;
@@ -71,10 +75,68 @@
     const l=rec(s,'lots',sale.lot),o=rec(s,'orders',sale.order);
     l.quarantineUnits+=sale.units;o.remaining+=sale.units;sale.status=action;sale.returnEvidence=evidence;
   }
+  function productSpecification(c,form,day){
+        const quantity=units(c,'units'),pack=units(c,'packUnits'),thc=num(c,'thcMg',10,0.000001),cbd=num(c,'cbdMg'),expires=date(c.expires,'product expiration date');
+        check(expires>=day && pack<=quantity && thc*pack<=limits.medicalPackThc,'Verify package quantity, 1,000 mg THC package ceiling and expiry.');
+        const weight=form==='Flower'||form==='Continuity compound'?num(c,'unitGrams',100,0.000001):0;
+        if(form==='Flower')check(weight<=limits.flowerGrams&&thc<=limits.flowerThc&&100*thc/(weight*1000)<=limits.flowerPercent+1e-9&&pack<=limits.flowerPack,'Flower exceeds the proposed weight, potency, dose or package limit.');
+        if(form==='Continuity compound')check(qtyEq(thc,weight*10)&&qtyEq(cbd,weight*100),'Continuity strength must equal 1% THC and 10% CBD by weight.');
+    return {form,thcMg:thc,cbdMg:cbd,unitGrams:weight,packUnits:pack,units:quantity,available:quantity,quarantineUnits:0,expires,status:'Awaiting test'};
+  }
+  function mass(c,key,positive=false){
+    const value=num(c,key,1000000,positive?0.001:0);
+    check(qtyEq(value*1000,Math.round(value*1000)),'Enter grams to at most three decimal places.');
+    return Math.round(value*1000)/1000;
+  }
+  const gramsLeft=(available,used)=>Math.round((available-used)*1000)/1000;
+  function usableInput(s,id,day){
+    const input=rec(s,'inputs',id);
+    check(input.status==='Cleared'&&input.expires>=day,'Source material is held, unverified, recalled or expired.');
+    return input;
+  }
+  function currentMaker(s,lot,day){
+    return lot.manufacturerLicense?license(s,lot.manufacturerLicense,'manufacturer',day):license(s,lot.producerLicense,'producer',day);
+  }
+  function traceOK(s,lot,day){
+    if(!lot.manufacturerLicense)return;
+    for(const allocation of lot.allocations){
+      const source=rec(s,'inputs',allocation.input),m=rec(s,'manifests',allocation.manifest);
+      check(source.status==='Cleared'&&m.status==='Received'&&!m.hold,'Upstream material is held or recalled. Distribution is blocked.');
+    }
+  }
+  function setHold(s,lot,reason,evidence){
+    if(lot.status!=='Recalled')lot.status=reason;
+    lot.containmentEvidence=evidence;
+    for(const m of s.manifests.filter(m=>m.lot===lot.id))m.hold=lot.status;
+  }
+  function writeManifest(s,c,id,from,to,cargo,day){
+    const refNo=ref(c,'manifestRef'),courier=license(s,c.courierLicense,'courier',day);
+    check(!s.manifests.some(m=>m.manifestRef===refNo),'Manifest reference already recorded.');
+    const m={id,manifestRef:refNo,status:'Prepared',fromLicense:from.id,fromOrg:from.org,fromSite:from.siteRef,toLicense:to.id,toOrg:to.org,toSite:to.siteRef,courierLicense:courier.id,courierOrg:courier.org,sealRef:ref(c,'sealRef'),storageRef:ref(c,'storageRef'),driverRef:ref(c,'driverRef'),prepared:day,...cargo};
+    s.manifests.push(m);return m;
+  }
+  function routeCurrent(s,m,day){
+    license(s,m.fromLicense,m.input?'producer':'manufacturer',day);
+    license(s,m.toLicense,m.input?'manufacturer':'retailer',day);
+    license(s,m.courierLicense,'courier',day);
+    check(!m.hold,'This manifest is on hold.');
+    if(m.input){usableInput(s,m.input,day);return;}
+    const lot=rec(s,'lots',m.lot);
+    check(lot.status==='Manifested for transfer'&&lot.expires>=day,'Finished batch is held, recalled or expired.');
+    traceOK(s,lot,day);
+  }
+  function receiveCargo(s,m,day){
+    m.status='Received';m.received=day;
+    if(m.input){m.remainingGrams=m.quantity;return;}
+    const lot=rec(s,'lots',m.lot);lot.receiptRef=m.manifestRef;lot.status='Available';
+  }
   function apply(old,a,c,nowISO) {
     actorCheck(a);check(c && typeof c.type==='string' && Object.hasOwn(permit,c.type) && permit[c.type].includes(a.role),'This action is outside the authenticated role.');
     check(typeof nowISO==='string' && !Number.isNaN(Date.parse(nowISO)),'The service clock is unavailable.');
     const now=new Date(nowISO).toISOString(),day=now.slice(0,10),s=JSON.parse(JSON.stringify(old));
+    // Earlier persisted dockets predate separate raw material and custody ledgers.
+    if(s.inputs===undefined)s.inputs=[];
+    if(s.manifests===undefined)s.manifests=[];
     check(s.schema===1 && tables.every(k=>Array.isArray(s[k])) && Number.isSafeInteger(s.sequence),'Unsupported case store.');
     const seq=++s.sequence,id=prefix=>prefix+'-'+String(seq).padStart(6,'0');
     let target='',orgs=[a.org],eventLabel='';
@@ -105,17 +167,93 @@
         }else l.status='Denied';
         target=l.id;orgs.push(l.org);eventLabel='Credential '+decision.toLowerCase();break;
       }
+      case 'registerInput':{
+        const producer=own(license(s,c.producerLicense,'producer',day),a),batchRef=ref(c,'batchRef');
+        check(!s.inputs.some(x=>x.producerOrg===producer.org&&x.batchRef===batchRef)&&!s.lots.some(x=>!x.manufacturerLicense&&x.producerOrg===producer.org&&x.batchRef===batchRef),'Source batch reference already recorded.');
+        const quantity=mass(c,'grams',true),expires=date(c.expires,'source expiry');check(expires>=day,'The source has expired.');
+        target=id('RAW');s.inputs.push({id:target,batchRef,producerLicense:producer.id,producerOrg:producer.org,grams:quantity,availableGrams:quantity,expires,evidence:ref(c,'evidence'),status:'Awaiting source clearance'});eventLabel='Producer source recorded';break;
+      }
+      case 'clearInput':{
+        const input=rec(s,'inputs',c.input);check(input.status==='Awaiting source clearance'&&input.expires>=day,'A current source awaiting clearance is required.');
+        license(s,input.producerLicense,'producer',day);attest(c.verified,'Verify source identity, lawful disposition and any required independent certificate.');
+        input.sourceBasis=choice(c.sourceBasis,['Source COA verified','Documented input-stage disposition'],'source disposition');input.sourceRef=ref(c,'sourceRef');input.status='Cleared';
+        target=input.id;orgs.push(input.producerOrg);eventLabel='Source cleared for licensed transfer';break;
+      }
+      case 'createInputManifest':{
+        const input=usableInput(s,c.input,day),producer=own(license(s,input.producerLicense,'producer',day),a),kitchen=license(s,c.manufacturerLicense,'manufacturer',day);
+        check(producer.org!==kitchen.org,'Source and receiving kitchen must be distinct operators.');
+        const quantity=mass(c,'grams',true);check(quantity<=input.availableGrams,'The dispatch exceeds unreserved source grams.');
+        const manifest=writeManifest(s,c,id('MAN'),producer,kitchen,{input:input.id,batchRef:input.batchRef,sourceBasis:input.sourceBasis,sourceRef:input.sourceRef,quantity,basis:'g'},day);
+        input.availableGrams=gramsLeft(input.availableGrams,quantity);target=manifest.id;orgs.push(kitchen.org,manifest.courierOrg);eventLabel='Source reserved on a licensed manifest';break;
+      }
+      case 'dispatchManifest':{
+        const m=rec(s,'manifests',c.manifest);own(license(s,m.courierLicense,'courier',day),a);routeCurrent(s,m,day);
+        check(m.status==='Prepared','Only a prepared manifest may be dispatched.');check(ref(c,'sealRef')===m.sealRef,'The dispatch seal must match the prepared manifest.');
+        m.dispatchRef=ref(c,'evidence');m.dispatched=day;m.status='In transit';target=m.id;orgs.push(m.fromOrg,m.toOrg);eventLabel='Licensed shipment dispatched';break;
+      }
+      case 'receiveManifest':{
+        const m=rec(s,'manifests',c.manifest);check(a.role===(m.input?'manufacturer':'retailer'),'Only the destination role can receive this shipment.');own(license(s,m.toLicense,a.role,day),a);
+        check(m.status==='In transit','Receipt requires a dispatched shipment.');
+        const observed=m.input?mass(c,'observedQuantity'):units(c,'observedQuantity',0);
+        m.observedQuantity=observed;m.observedSeal=ref(c,'sealRef');m.receiptEvidence=ref(c,'evidence');m.intact=c.intact===true;m.arrival=day;
+        let blocked=false;try{routeCurrent(s,m,day);}catch{blocked=true;}
+        if(blocked||m.sealRef!==m.observedSeal||!m.intact||!qtyEq(observed,m.quantity)){
+          m.status='Quarantined';m.discrepancy=blocked?'Authorizations or source status require review':'Count or seal mismatch';eventLabel='Receipt discrepancy quarantined';
+        }else{receiveCargo(s,m,day);eventLabel='Licensee confirmed sealed receipt';}
+        target=m.id;orgs.push(m.fromOrg,m.courierOrg);break;
+      }
+      case 'resolveManifest':{
+        const m=rec(s,'manifests',c.manifest);check(m.status==='Quarantined','Only quarantined receipts may be resolved.');
+        const decision=choice(c.decision,['Confirm reconciled receipt','Close as destroyed'],'disposition');attest(c.verified,'Independently reconcile all shipped and received amounts and seal evidence.');
+        m.resolutionEvidence=ref(c,'evidence');
+        if(decision==='Confirm reconciled receipt'){
+          routeCurrent(s,m,day);const verified=m.input?mass(c,'verifiedQuantity'):units(c,'verifiedQuantity',0);
+          check(qtyEq(verified,m.quantity),'Document reconciliation of the entire manifested quantity.');receiveCargo(s,m,day);
+        }else{m.status='Destroyed';m.dispositionDate=day;if(m.lot)setHold(s,rec(s,'lots',m.lot),'Closed — destroyed',m.resolutionEvidence);}
+        target=m.id;orgs.push(m.fromOrg,m.toOrg);eventLabel='Regulator resolved quarantined receipt';break;
+      }
+      case 'manufactureBatch':{
+        const primary=rec(s,'manifests',c.manifest),kitchen=own(license(s,primary.toLicense,'manufacturer',day),a);
+        const allocations=[{manifest:primary.id,grams:mass(c,'inputGrams',true)}];
+        if(c.secondManifest){check(c.secondManifest!==primary.id,'The same manifest cannot be allocated twice.');allocations.push({manifest:ref(c,'secondManifest'),grams:mass(c,'secondGrams',true)});}
+        else check(!Number(c.secondGrams||0),'Select the second manifest before allocating its grams.');
+        let total=0;for(const allocation of allocations){
+          const m=rec(s,'manifests',allocation.manifest);
+          check(m.input&&m.toLicense===kitchen.id&&m.status==='Received'&&!m.hold,'Use an accepted source receipt for the same licensed premises.');
+          const input=usableInput(s,m.input,day);check(allocation.grams<=m.remainingGrams,'The batch exceeds unallocated input at this kitchen.');
+          allocation.input=input.id;allocation.sourceRef=input.sourceRef;allocation.producerLicense=input.producerLicense;allocation.producerOrg=input.producerOrg;
+          m.remainingGrams=gramsLeft(m.remainingGrams,allocation.grams);total+=allocation.grams;
+        }
+        const yieldGrams=mass(c,'yieldGrams',true),wasteGrams=mass(c,'wasteGrams');check(qtyEq(total,yieldGrams+wasteGrams),'Cannabis-input yield plus documented waste must equal grams allocated.');
+        const batchRef=ref(c,'batchRef');check(!s.lots.some(l=>l.manufacturerLicense===kitchen.id&&l.batchRef===batchRef),'Finished batch reference already recorded.');
+        const lab=license(s,c.labLicense,'lab',day),retailer=license(s,c.retailerLicense,'retailer',day);
+        check(lab.org!==kitchen.org&&lab.org!==retailer.org&&allocations.every(x=>x.producerOrg!==lab.org),'The finished-product laboratory must be independent of each source, kitchen and retailer.');
+        const form=choice(c.form,['Oral','Continuity compound'],'authorized formulated presentation'),spec=productSpecification(c,form,day);
+        target=id('LOT');s.lots.push({id:target,batchRef,manufacturerLicense:kitchen.id,manufacturerOrg:kitchen.org,allocations,yieldGrams,wasteGrams,wasteRef:ref(c,'wasteRef'),producerLicense:allocations[0].producerLicense,producerOrg:allocations[0].producerOrg,labLicense:lab.id,labOrg:lab.org,retailerLicense:retailer.id,retailOrg:retailer.org,...spec});
+        orgs.push(lab.org,retailer.org,...allocations.map(x=>x.producerOrg));eventLabel='Finished batch registered for independent testing';break;
+      }
+      case 'createFinishedManifest':{
+        const lot=rec(s,'lots',c.lot);check(lot.manufacturerLicense,'Select a kitchen batch.');
+        const kitchen=own(license(s,lot.manufacturerLicense,'manufacturer',day),a),retail=license(s,lot.retailerLicense,'retailer',day);
+        check(lot.status==='Released for transfer'&&lot.test&&!lot.test.defects.length&&lot.packageEvidence&&lot.expires>=day,'Finished batch requires independent testing and regulatory release.');
+        traceOK(s,lot,day);
+        const m=writeManifest(s,c,id('MAN'),kitchen,retail,{lot:lot.id,batchRef:lot.batchRef,sourceRef:lot.test.certificateRef,quantity:lot.units,basis:'units'},day);
+        lot.status='Manifested for transfer';lot.outboundManifest=m.id;target=m.id;orgs.push(retail.org,m.courierOrg);eventLabel='Finished lot reserved for licensed retailer';break;
+      }
+      case 'recallInput':{
+        const input=rec(s,'inputs',c.input);check(input.status!=='Recalled','Source already recalled.');
+        const disposition=choice(c.disposition,['Safety hold','Recalled'],'protective action');input.status=disposition;input.containmentEvidence=ref(c,'evidence');
+        for(const m of s.manifests.filter(m=>m.input===input.id)){m.hold=disposition;orgs.push(m.toOrg,m.courierOrg);}
+        for(const lot of s.lots.filter(l=>l.allocations?.some(x=>x.input===input.id))){setHold(s,lot,disposition,input.containmentEvidence);orgs.push(lot.retailOrg,lot.manufacturerOrg,lot.labOrg);}
+        target=input.id;orgs.push(input.producerOrg);eventLabel='Source and descendant batches '+disposition.toLowerCase();break;
+      }
       case 'registerLot':{
         const p=own(license(s,c.producerLicense,'producer',day),a),lab=license(s,c.labLicense,'lab',day),r=license(s,c.retailerLicense,'retailer',day);
         check(lab.org!==p.org && lab.org!==r.org,'The laboratory must be independent of the source and receiving retailer.');
-        const form=choice(c.form,forms,'form'),batchRef=ref(c,'batchRef');
-        check(!s.lots.some(x=>x.producerOrg===a.org&&x.batchRef===batchRef),'This producer lot reference already exists.');
-        const quantity=units(c,'units'),pack=units(c,'packUnits'),thc=num(c,'thcMg',10,0.000001),cbd=num(c,'cbdMg'),expires=date(c.expires,'product expiration date');
-        check(expires>=day && pack<=quantity && thc*pack<=limits.medicalPackThc,'Verify package quantity, 1,000 mg THC package ceiling and expiry.');
-        const weight=form==='Flower'||form==='Continuity compound'?num(c,'unitGrams',100,0.000001):0;
-        if(form==='Flower')check(weight<=limits.flowerGrams&&thc<=limits.flowerThc&&100*thc/(weight*1000)<=limits.flowerPercent+1e-9&&pack<=limits.flowerPack,'Flower exceeds the proposed weight, potency, dose or package limit.');
-        if(form==='Continuity compound')check(qtyEq(thc,weight*10)&&qtyEq(cbd,weight*100),'Continuity strength must equal 1% THC and 10% CBD by weight.');
-        target=id('LOT');s.lots.push({id:target,batchRef,producerLicense:p.id,producerOrg:p.org,labLicense:lab.id,labOrg:lab.org,retailerLicense:r.id,retailOrg:r.org,form,thcMg:thc,cbdMg:cbd,unitGrams:weight,packUnits:pack,units:quantity,available:quantity,quarantineUnits:0,expires,status:'Awaiting test'});orgs.push(lab.org,r.org);eventLabel='Lot registered in quarantine';break;
+        const form=choice(c.form,['Flower'],'producer presentation. A licensed kitchen must register formulated output'),batchRef=ref(c,'batchRef');
+        check(!s.lots.some(x=>x.producerOrg===a.org&&x.batchRef===batchRef)&&!s.inputs.some(x=>x.producerOrg===a.org&&x.batchRef===batchRef),'This producer lot reference already exists.');
+        const specification=productSpecification(c,form,day);
+        target=id('LOT');s.lots.push({id:target,batchRef,producerLicense:p.id,producerOrg:p.org,labLicense:lab.id,labOrg:lab.org,retailerLicense:r.id,retailOrg:r.org,...specification});orgs.push(lab.org,r.org);eventLabel='Lot registered in quarantine';break;
       }
       case 'recordTest':{
         const l=rec(s,'lots',c.lot);own(license(s,l.labLicense,'lab',day),a);check(l.status==='Awaiting test','This lot is not awaiting an initial certificate.');
@@ -135,13 +273,13 @@
       }
       case 'releaseLot':{
         const l=rec(s,'lots',c.lot);check(l.status==='Awaiting release'&&l.test&&!l.test.defects.length,'A passing independent certificate is required.');
-        license(s,l.producerLicense,'producer',day);license(s,l.labLicense,'lab',day);license(s,l.retailerLicense,'retailer',day);
+        currentMaker(s,l,day);traceOK(s,l,day);license(s,l.labLicense,'lab',day);license(s,l.retailerLicense,'retailer',day);
         check(l.expires>=day,'The product has expired.');
         for(const k of ['nonCandy','childResistant','labelVerified','sealVerified'])attest(c[k],'All presentation, packaging, seal and label requirements must be confirmed.');
         l.packageEvidence=ref(c,'packageRef');l.status='Released for transfer';target=l.id;orgs.push(l.producerOrg,l.retailOrg,l.labOrg);eventLabel='Lot released for licensed transfer';break;
       }
       case 'receiveLot':{
-        const l=rec(s,'lots',c.lot);own(license(s,l.retailerLicense,'retailer',day),a);license(s,l.producerLicense,'producer',day);
+        const l=rec(s,'lots',c.lot);own(license(s,l.retailerLicense,'retailer',day),a);check(!l.manufacturerLicense,'A kitchen batch requires its dispatched outbound manifest.');license(s,l.producerLicense,'producer',day);
         check(l.status==='Released for transfer'&&l.expires>=day,'Only a released, unexpired lot can be received.');attest(c.intact,'A sealed transfer with matched sender and receiver is required.');
         l.receiptRef=ref(c,'manifestRef');l.status='Available';target=l.id;orgs.push(l.producerOrg);eventLabel='Retail custody acknowledged';break;
       }
@@ -159,7 +297,7 @@
       }
       case 'handoff':{
         const o=rec(s,'orders',c.order),l=rec(s,'lots',c.lot);check(o.retailOrg===a.org&&l.retailOrg===a.org&&o.retailerLicense===l.retailerLicense,'Order and lot must be assigned to this licensed retailer.');
-        validOrder(s,o,day);check(l.status==='Available' && l.expires>=day && l.test && !l.test.defects.length && l.packageEvidence,'Lot must be released, received, unexpired and free of holds.');
+        validOrder(s,o,day);traceOK(s,l,day);check(l.status==='Available' && l.expires>=day && l.test && !l.test.defects.length && l.packageEvidence,'Lot must be released, received, unexpired and free of holds.');
         check(o.form===l.form&&qtyEq(o.thcMg,l.thcMg)&&qtyEq(o.cbdMg,l.cbdMg),'Form, THC and CBD per unit must match the prescription.');
         const qty=units(c,'units');check(l.available>=qty&&o.remaining>=qty,'Insufficient stock or remaining medical authorization.');
         const mode=choice(c.mode,['Counter','Delivery'],'fulfillment mode'),sale={id:id('SAL'),status:mode==='Counter'?'Completed':'Reserved',mode,lot:l.id,order:o.id,retailOrg:a.org,retailerLicense:o.retailerLicense,recipient:ref(c,'recipient'),units:qty,date:day,receiptRef:ref(c,'receiptRef'),certificateRef:l.test.certificateRef};
@@ -174,7 +312,7 @@
         if(stage==='Return'){check(['Reserved','In transit'].includes(x.status),'Return already recorded or delivery completed.');rollbackSale(s,x,'Returned to quarantine',ev);}
         else{
           check(a.role==='courier','Only the assigned courier can dispatch or complete delivery.');license(s,x.courierLicense,'courier',day);
-          const l=rec(s,'lots',x.lot),o=rec(s,'orders',x.order);validOrder(s,o,day);check(l.status==='Available'&&l.expires>=day,'Held or expired stock requires return to quarantine.');
+          const l=rec(s,'lots',x.lot),o=rec(s,'orders',x.order);validOrder(s,o,day);check(l.status==='Available'&&l.expires>=day,'Held or expired stock requires return to quarantine.');traceOK(s,l,day);
           attest(c.intact,'Seal verification required.');
           if(stage==='Dispatch'){check(x.status==='Reserved','Only a reserved delivery may be dispatched.');x.status='In transit';x.dispatchEvidence=ev;}
           else{check(x.status==='In transit','Dispatch is required first.');attest(c.identity,'Verify the intended recipient at handoff.');check(c.recipient===x.recipient,'Presented recipient does not match this manifest.');recipientOK(s,x,day);x.status='Completed';x.completionEvidence=ev;}
@@ -223,12 +361,12 @@
         const level=choice(c.level,['Routine','Serious','Credible product hazard'],'severity'),kind=choice(c.kind,['Adverse reaction','Child exposure','Pet exposure','Suspected diversion','Product defect','Other'],'report type');
         let lot=null;if(c.lot){lot=rec(s,'lots',c.lot);check(visibleLot(s,lot,a)||s.sales.some(x=>x.lot===lot.id&&(x.courierOrg===a.org||rec(s,'orders',x.order).patientOrg===a.org)),'Lot unavailable to this reporter.');}
         const evidence=c.evidence?ref(c,'evidence'):'Unknown';let containment='Review requested';
-        if(lot&&level==='Credible product hazard'&&visibleLot(s,lot,a)){if(lot.status!=='Recalled')lot.status='Safety hold';containment='Distribution blocked';}
+        if(lot&&level==='Credible product hazard'&&visibleLot(s,lot,a)){if(lot.status!=='Recalled')setHold(s,lot,'Safety hold',evidence);containment='Distribution blocked';}
         target=id('INC');s.incidents.push({id:target,org:a.org,reportedBy:a.id,status:'Open',lot:lot?.id||'',level,kind,evidence,containment,at:now,notice:level==='Credible product hazard'?'Immediate hold, notify DPS and downstream within two hours; DSHS separately if reportable':level==='Serious'?'DSHS within 24 hours after awareness':'DSHS within five business days for mandatory reporters'});eventLabel='Safety report received';break;
       }
       case 'recallLot':{
         const l=rec(s,'lots',c.lot);const disposition=choice(c.disposition,['Safety hold','Recalled'],'protective action');check(l.status!=='Recalled','Lot is already recalled.');
-        l.status=disposition;l.containmentEvidence=ref(c,'evidence');target=l.id;orgs.push(l.producerOrg,l.labOrg,l.retailOrg);eventLabel='Lot '+disposition.toLowerCase();break;
+        setHold(s,l,disposition,ref(c,'evidence'));target=l.id;orgs.push(l.producerOrg,l.labOrg,l.retailOrg);eventLabel='Lot '+disposition.toLowerCase();break;
       }
       case 'resolveIncident':{
         const x=rec(s,'incidents',c.incident);check(x.status==='Open','Only open cases can be closed.');attest(c.verified,'Verify triage, necessary referrals and corrective documentation.');
@@ -273,7 +411,7 @@
   }
   function view(s,a,nowISO=new Date().toISOString()){
     actorCheck(a);const day=nowISO.slice(0,10),all=a.role==='regulator',service=a.role==='registry',v=empty();
-    const commercial=['producer','lab','retailer','courier'];
+    const commercial=['producer','manufacturer','lab','retailer','courier'];
     const ownLic=l=>scoped(l,a)&&(a.role===l.class||a.role==='applicant'&&l.applicantId===a.id);
     const activeOwn=cls=>s.licenses.some(l=>scoped(l,a)&&l.class===cls&&isCurrent(l,day));
     const ownPatients=s.licenses.filter(l=>l.class==='patient'&&scoped(l,a)&&['patient','personal'].includes(a.role)).map(l=>l.id);
@@ -285,6 +423,11 @@
       return {id:l.id,class:l.class,status:l.status,validFrom:l.validFrom,validUntil:l.validUntil,patientLicense:l.patientLicense||''};
     });
     v.sales=s.sales.filter(x=>all||a.role==='retailer'&&activeOwn('retailer')&&x.retailOrg===a.org||a.role==='courier'&&activeOwn('courier')&&x.courierOrg===a.org||['patient','caregiver'].includes(a.role)&&v.orders.some(o=>o.id===x.order)).map(x=>a.role==='courier'?{id:x.id,status:x.status,mode:x.mode,lot:x.lot,recipient:x.recipient,units:x.units,date:x.date,receiptRef:x.receiptRef}:x);
+    v.manifests=(s.manifests||[]).filter(m=>all||activeOwn(a.role)&&(a.role==='producer'&&m.input&&m.fromOrg===a.org||a.role==='manufacturer'&&(m.input?m.toOrg:m.fromOrg)===a.org||a.role==='retailer'&&m.lot&&m.toOrg===a.org||a.role==='courier'&&m.courierOrg===a.org));
+    v.inputs=(s.inputs||[]).filter(r=>all||a.role==='producer'&&activeOwn(a.role)&&r.producerOrg===a.org||a.role==='manufacturer'&&activeOwn(a.role)&&v.manifests.some(m=>m.input===r.id)).map(r=>{
+      if(all||a.role==='producer')return r;
+      const {availableGrams,evidence,...source}=r;return source;
+    });
     v.lots=s.lots.filter(l=>visibleLot(s,l,a)&&(all||activeOwn(a.role)));
     v.reviews=s.reviews.filter(x=>all||a.role==='clinician'&&activeOwn('clinician')&&scoped(rec(s,'licenses',x.clinicianLicense),a)||a.role==='patient'&&ownPatients.includes(x.patientLicense));
     v.incidents=s.incidents.filter(x=>all||x.reportedBy===a.id);
@@ -308,7 +451,7 @@
     const b=(k,l,required=true)=>f(k,l,'checkbox',{required});
     const dt=(k,l)=>f(k,l,'date');
     const sel=(k,l,opts,required=true)=>f(k,l,'select',{required,options:opts.map(x=>typeof x==='string'?opt(x):x)});
-    const records=(key,fn=()=>true)=>(v[key]||[]).filter(fn).map(x=>opt(x.id,[x.id,x.class&&classLabel(x.class),x.batchRef,x.form,x.status].filter(Boolean).join(' · ')));
+    const records=(key,fn=()=>true)=>(v[key]||[]).filter(fn).map(x=>opt(x.id,[x.id,x.class&&classLabel(x.class),x.batchRef,x.manifestRef,x.form,x.status].filter(Boolean).join(' · ')));
     const pick=(k,l,key,fn,required=true)=>sel(k,l,records(key,fn),required);
     const lic=(k,l,cls,key='licenses',required=true)=>pick(k,l,key,x=>x.class===cls&&x.status===active,required);
     const lot=(...statuses)=>pick('lot','Product lot','lots',x=>!statuses.length||statuses.includes(x.status));
@@ -316,7 +459,18 @@
     const evidence=()=>t('evidence','Supporting record reference');
     const prodForm=()=>sel('form','Authorized presentation',forms);
     const dose=()=>[n('thcMg','THC per unit (mg)',0.000001,10),n('cbdMg','CBD per unit (mg)')];
+    const dispatchFields=()=>[lic('courierLicense','Assigned licensed courier','courier','directory'),t('manifestRef','Unique shipment manifest'),t('sealRef','Expected seal ID'),t('driverRef','Authorized driver record'),t('storageRef','Storage and transport conditions record')];
+    const accepted=m=>m.input&&m.status==='Received'&&!m.hold&&m.remainingGrams>0;
     const defs={
+      registerInput:['Register source material','Register a traceable source batch before transferring it to a licensed kitchen.',[lic('producerLicense','Your producer license','producer'),t('batchRef','Source batch reference'),n('grams','Source mass in grams',.001,1000000,.001),dt('expires','Source expiration'),evidence()]],
+      clearInput:['Verify source disposition','Confirm input-stage testing and source documentation before any dispatch.',[pick('input','Source awaiting clearance','inputs',x=>x.status==='Awaiting source clearance'),sel('sourceBasis','Clearance basis',['Source COA verified','Documented input-stage disposition']),t('sourceRef','Certificate or documented disposition'),b('verified','Source identity, applicable certificate and disposition verified.')]],
+      createInputManifest:['Prepare a kitchen shipment','Reserve available source grams for a specific licensed kitchen and courier.',[pick('input','Cleared source batch','inputs',x=>x.status==='Cleared'&&x.availableGrams>0),lic('manufacturerLicense','Receiving kitchen premises','manufacturer','directory'),n('grams','Source grams to reserve',.001,1000000,.001),...dispatchFields()]],
+      dispatchManifest:['Dispatch a licensed shipment','Check the prepared seal and route. Dispatch and receipt are recorded separately.',[pick('manifest','Prepared shipment','manifests',m=>m.status==='Prepared'&&!m.hold),t('sealRef','Seal observed at pickup'),evidence()]],
+      receiveManifest:['Receive a manifested shipment','Record the observed count or weight and seal even when they differ. A discrepancy quarantines the shipment.',[pick('manifest','Incoming shipment','manifests',m=>m.status==='In transit'&&(a.role==='manufacturer'?m.input:m.lot)),n('observedQuantity','Observed quantity in manifest units',0,1000000,.001),t('sealRef','Observed seal reference'),b('intact','Seal intact and storage conditions maintained.',false),evidence()]],
+      resolveManifest:['Resolve a quarantined shipment','Record destruction or independently verify a full reconciliation. Recall and upstream holds continue to bind.',[pick('manifest','Quarantined shipment','manifests',m=>m.status==='Quarantined'),sel('decision','Disposition',['Confirm reconciled receipt','Close as destroyed']),f('verifiedQuantity','Verified quantity for reconciled receipt','number',{required:false,min:0,max:1000000,step:.001}),evidence(),b('verified','Disposition and quantity reconciliation independently documented.')]],
+      manufactureBatch:['Register a finished kitchen batch','Allocate accepted input grams and reconcile cannabis material retained and wasted, separately from finished dispensing units.',[pick('manifest','Accepted input receipt','manifests',accepted),n('inputGrams','Cannabis grams allocated from this receipt',.001,1000000,.001),pick('secondManifest','Additional accepted receipt, if used','manifests',accepted,false),f('secondGrams','Grams from additional receipt','number',{required:false,min:.001,max:1000000,step:.001}),n('yieldGrams','Cannabis input mass accounted for in output (g)',.001,1000000,.001),n('wasteGrams','Documented cannabis waste (g)',0,1000000,.001),t('wasteRef','Waste or zero-waste reconciliation record'),t('batchRef','Unique finished batch reference'),lic('labLicense','Independent final-product laboratory','lab','directory'),lic('retailerLicense','Receiving retailer','retailer','directory'),sel('form','Permitted finished presentation',['Oral','Continuity compound']),u('units','Finished dosing units'),u('packUnits','Units per package'),...dose(),f('unitGrams','Finished unit mass in grams for continuity compound','number',{required:false,min:.000001,step:'any'}),dt('expires','Finished product expiration')]],
+      createFinishedManifest:['Prepare a finished batch shipment','Ship a specifically released kitchen batch to the licensed retailer named on the batch.',[pick('lot','Released kitchen batch','lots',l=>l.manufacturerLicense&&l.status==='Released for transfer'),...dispatchFields()]],
+      recallInput:['Hold or recall source and descendants','Blocks all linked input shipments, finished batches, retail sales and pending delivery handoffs.',[pick('input','Producer source batch','inputs',i=>i.status!=='Recalled'),sel('disposition','Protective action',['Safety hold','Recalled']),evidence()]],
       applyLicense:['Apply for a credential','Use references to privately held evidence. The department reviews the applicant and the requested scope.',[
         sel('class','Credential class',(a.role==='applicant'?classes.filter(x=>x!=='board'):[a.role]).map(k=>opt(k,classLabel(k)))),t('siteRef','Premises or personal account reference'),evidence(),...(['personal','caregiver','applicant'].includes(a.role)?[t('patientLicense','Linked patient license (household or caregiver only)',a.role!=='applicant')]:[]),b('waiver','Request a hardship waiver if the credential has a fee.',false)]],
       decideLicense:['Decide an application','The signed decision records the reason and fee determination.',[pick('license','Pending application','licenses',l=>l.status==='Pending'),...dec()]],
@@ -325,10 +479,10 @@
       updatePatient:['Update my license information','Submit a reference to verified changes. This preserves your present expiration date.',[pick('license','My patient license','licenses',l=>l.class==='patient'&&l.validFrom),evidence()]],
       renewLicense:['Request renewal','Patient licenses run for two years. Renewal opens 60 days before expiry and requires approval.',[pick('license','Issued credential','licenses',l=>l.class===a.role&&!!l.validUntil),evidence(),b('waiver','Request a hardship waiver if applicable.',false)]],
       decideRenewal:['Decide a renewal','Review the updated evidence and record a determination.',[pick('license','Pending renewal','licenses',l=>l.renewal?.status==='Pending'),...dec()]],
-      registerLot:['Register a production lot','Identify the laboratory, receiving retailer and labeled unit quantities.',[lic('producerLicense','Your producer license','producer'),lic('labLicense','Independent laboratory','lab','directory'),lic('retailerLicense','Receiving retailer','retailer','directory'),t('batchRef','Producer batch reference'),prodForm(),u('units','Total units'),u('packUnits','Units per package'),...dose(),f('unitGrams','Unit mass in grams (flower and continuity compound)','number',{required:false,min:.000001,step:'any'}),dt('expires','Lot expiration')]],
+      registerLot:['Register a production lot','Identify the laboratory, receiving retailer and labeled unit quantities.',[lic('producerLicense','Your producer license','producer'),lic('labLicense','Independent laboratory','lab','directory'),lic('retailerLicense','Receiving retailer','retailer','directory'),t('batchRef','Producer batch reference'),sel('form','Presentation',['Flower']),u('units','Total units'),u('packUnits','Units per package'),...dose(),f('unitGrams','Unit mass in grams (flower and continuity compound)','number',{required:false,min:.000001,step:'any'}),dt('expires','Lot expiration')]],
       recordTest:['File laboratory certificate','Enter uncertainty-adjusted upper bounds and confirm the full matrix-specific panel. Failed criteria hold the lot.',[lot('Awaiting test'),t('certificateRef','Certificate of analysis reference'),t('sampleRef','Independent sample custody reference'),t('methodRef','Validated method and panel reference'),...['lead','arsenic','cadmium','mercury'].map(k=>n(k,k[0].toUpperCase()+k.slice(1)+' upper bound (µg/g)')),...[['aflatoxinB1','Aflatoxin B1'],['aflatoxinSum','Total aflatoxins'],['ochratoxin','Ochratoxin A']].map(([k,l])=>n(k,l+' upper bound (µg/kg)')),n('assayThcMg','Measured total THC (mg/unit)'),n('upperThcMg','Upper total THC (mg/unit)'),n('assayCbdMg','Measured CBD (mg/unit)'),...Object.entries({independent:'Independent sample, accredited scope and conflicts verified',pesticides:'All required pesticides passed',microbial:'Microbial and specified organisms panel passed',matrixPanel:'Full required matrix panel including identity, foreign matter and applicable solvents passed',uniformity:'Unit uniformity and label tolerances passed'}).map(([k,l])=>b(k,l,false))]],
       releaseLot:['Release a tested lot','Review the independent certificate and packaging evidence before transfer.',[lot('Awaiting release'),t('packageRef','Reviewed packaging evidence'),b('nonCandy','No candy-like presentation or child appeal.'),b('childResistant','Child-resistant package passed.'),b('labelVerified','Required identity, potency, warnings and lot codes verified.'),b('sealVerified','Tamper-evident seal verified.')]],
-      receiveLot:['Receive licensed inventory','Confirm sealed custody on the lot and receiving manifest.',[lot('Released for transfer'),t('manifestRef','Transfer manifest reference'),b('intact','Sender, receiver, unit count and seal match.')]],
+      receiveLot:['Receive producer inventory','Confirm sealed custody on the lot and receiving manifest.',[pick('lot','Released producer lot','lots',l=>!l.manufacturerLicense&&l.status==='Released for transfer'),t('manifestRef','Transfer manifest reference'),b('intact','Sender, receiver, unit count and seal match.')]],
       importOrder:['Import verified fill authorization','A registry-authenticated fill authorization reserves only its own unspent balance.',[t('registryRef','Unique registry fill authorization'),lic('patientLicense','Patient license','patient'),lic('clinicianLicense','Clinician credential','clinician'),lic('retailerLicense','Assigned retailer','retailer'),prodForm(),...dose(),u('units','Unspent authorized units'),dt('validFrom','First authorized date'),dt('validUntil','Last authorized date'),b('device','Prescribed, approved noncombustion flower device verified.',false),b('attested','Signed medical order, consent and unspent registry balance verified.')]],
       revokeOrder:['Revoke fill authority','Stops subsequent dispensing and completion of outstanding deliveries.',[pick('order','Current authorization','orders',o=>o.status===active),t('reasonRef','Revocation reference')]],
       reviewChart:['Sign a patient review','Record a structured decision in your assigned patient’s chart.',[pick('order','Assigned patient order','orders',o=>o.status===active),sel('decision','Clinical disposition',['Continue','Reassess','Refer','Recommend discontinuation']),evidence(),b('consent','I verified my assignment and current patient consent.')]],
@@ -362,12 +516,25 @@
     write(a.registry,'importOrder',{...orderBase,patientLicense:pp,registryRef:'DEMO-REGISTRY-FLOWER-1',form:'Flower',thcMg:4,cbdMg:8});
     ls.personal=grant(a.personal,'personal','DEMO-HOUSEHOLD',pp);
     const baseLot={producerLicense:ls.producer,labLicense:ls.lab,retailerLicense:ls.retailer,units:40,packUnits:5,expires:addDays(day,180),unitGrams:.5};
-    const lot=write(a.producer,'registerLot',{...baseLot,batchRef:'DEMO-CONTINUITY-01',form:'Continuity compound',thcMg:5,cbdMg:50});
+    ls.manufacturer=grant(a.manufacturer,'manufacturer','DEMO-KITCHEN-SITE');
+    const input=write(a.producer,'registerInput',{producerLicense:ls.producer,batchRef:'DEMO-SOURCE-01',grams:100,expires:addDays(day,180),evidence:'DEMO-SOURCE-LEDGER'});
+    write(a.regulator,'clearInput',{input,sourceBasis:'Source COA verified',sourceRef:'DEMO-INPUT-COA',verified:true});
+    const shipment={courierLicense:ls.courier,sealRef:'DEMO-SEAL-01',driverRef:'DEMO-DRIVER-01',storageRef:'DEMO-TRANSPORT-LOG'};
+    const inbound=write(a.producer,'createInputManifest',{...shipment,manifestRef:'DEMO-INBOUND-01',manufacturerLicense:ls.manufacturer,input,grams:40});
+    write(a.courier,'dispatchManifest',{manifest:inbound,sealRef:shipment.sealRef,evidence:'DEMO-PICKUP-01'});
+    write(a.manufacturer,'receiveManifest',{manifest:inbound,sealRef:shipment.sealRef,observedQuantity:40,intact:true,evidence:'DEMO-ARRIVAL-01'});
+    const lot=write(a.manufacturer,'manufactureBatch',{...baseLot,manifest:inbound,inputGrams:20,yieldGrams:18,wasteGrams:2,wasteRef:'DEMO-RECON-01',batchRef:'DEMO-CONTINUITY-01',form:'Continuity compound',thcMg:5,cbdMg:50});
     write(a.lab,'recordTest',{lot,certificateRef:'DEMO-COA-01',sampleRef:'DEMO-SAMPLE-01',methodRef:'DEMO-METHOD-01',lead:.1,arsenic:.1,cadmium:.1,mercury:.05,aflatoxinB1:1,aflatoxinSum:3,ochratoxin:2,assayThcMg:5,upperThcMg:5.1,assayCbdMg:50,independent:true,pesticides:true,microbial:true,matrixPanel:true,uniformity:true});
     write(a.regulator,'releaseLot',{lot,packageRef:'DEMO-LABEL-01',nonCandy:true,childResistant:true,labelVerified:true,sealVerified:true});
-    write(a.retailer,'receiveLot',{lot,manifestRef:'DEMO-MANIFEST-01',intact:true});
+    const outbound=write(a.manufacturer,'createFinishedManifest',{...shipment,lot,manifestRef:'DEMO-MANIFEST-01',sealRef:'DEMO-SEAL-02'});
+    write(a.courier,'dispatchManifest',{manifest:outbound,sealRef:'DEMO-SEAL-02',evidence:'DEMO-PICKUP-02'});
+    write(a.retailer,'receiveManifest',{manifest:outbound,sealRef:'DEMO-SEAL-02',observedQuantity:40,intact:true,evidence:'DEMO-ARRIVAL-02'});
     write(a.producer,'registerLot',{...baseLot,batchRef:'DEMO-PILOT-02',form:'Flower',thcMg:4,cbdMg:8});
     write(a.regulator,'assignAudit',{cpaLicense:ls.cpa,retailerLicense:ls.retailer,validFrom:day,validUntil:day,evidence:'DEMO-ENGAGEMENT-01',independent:true});
+    const secondInput=write(a.producer,'registerInput',{producerLicense:ls.producer,batchRef:'DEMO-SOURCE-02',grams:30,expires:addDays(day,180),evidence:'DEMO-SECOND-SOURCE'});
+    write(a.regulator,'clearInput',{input:secondInput,sourceBasis:'Source COA verified',sourceRef:'DEMO-INPUT-COA-02',verified:true});
+    const arriving=write(a.producer,'createInputManifest',{...shipment,input:secondInput,manufacturerLicense:ls.manufacturer,grams:12,manifestRef:'DEMO-INBOUND-02',sealRef:'DEMO-SEAL-03'});
+    write(a.courier,'dispatchManifest',{manifest:arriving,sealRef:'DEMO-SEAL-03',evidence:'DEMO-PICKUP-03'});
     return s;
   }
   scope.complianceEngine={initial,apply,view,actions,example,sample:example,limits,ruleLinks:authority};

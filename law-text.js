@@ -90,7 +90,7 @@ globalThis.publicOutline=[
   },
   {
     "title": "Part 3 · LICENSING, CULTIVATION, DISTRIBUTION AND RECALL",
-    "note": "Each licensed activity has its own eligibility, renewal, recordkeeping and inspection duties.",
+    "note": "Production, commercial kitchens, independent testing, retail, courier and personal permits each have defined operating and inspection duties. Producer transfers into a commercial kitchen require a traceable manifest.",
     "sections": [
       {
         "number": "1.3.1",
@@ -135,6 +135,10 @@ globalThis.publicOutline=[
       {
         "number": "1.3.11",
         "title": "APPLICANT SERVICE, PUBLISHED WINDOWS AND FAIR REVIEW"
+      },
+      {
+        "number": "1.3.12",
+        "title": "COMMERCIAL KITCHEN MANUFACTURERS AND PRODUCER MANIFESTS"
       }
     ]
   },

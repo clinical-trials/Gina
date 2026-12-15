@@ -27,8 +27,14 @@
     },
     producer: {
       label: 'Producer', law: 'Proposed 2.0',
-      eligibility: ['Select premises, production capacity, growing method and whether processing authority is also requested.', 'Identify authorized recipients and an independent testing arrangement. Selling directly to patients requires a retail credential.'],
-      evidence: [...shared,'Demonstrate plant tags, parent/child lots, inventory, sample handoff and quarantine controls.','Submit water, energy, air and drift records, input controls and finished packaging review.','Document segregation of duties, waste and reconciliation, and validation for any requested finished dosage form.']
+      eligibility: ['Identify cultivation premises, production capacity, growing method and plans for transferring inputs to a separately licensed commercial kitchen.', 'Identify authorized recipients and an independent testing arrangement. Selling directly to patients requires a retail credential.'],
+      evidence: [...shared,'Demonstrate plant tags, parent/child lots, inventory, sample handoff and quarantine controls.','Submit water, energy, air and drift records, input controls and finished packaging review.','Document segregation of duties, waste and reconciliation, and producer-to-kitchen manifests for material sent for manufacturing.']
+    },
+    manufacturer: {
+      label: 'Commercial kitchen manufacturer', law: 'Proposed 2.0',
+      eligibility: ['Identify the licensed kitchen and responsible manager for the cannabis-derived product operation.','List permitted product forms, independent laboratories and licensed trading partners.'],
+      evidence: [...shared,'Provide sanitation, ingredient, allergen and child-resistant packaging controls.','Show how the kitchen receives producer manifests, verifies seals, holds discrepancies and links input lots to each finished batch.','Demonstrate mass balance, waste records, finished-batch testing and recall of affected units.'],
+      fee: '$3,000 initial license and $1,800 renewal every two years under the proposed opening schedule.'
     },
     lab: {
       label: 'Independent laboratory', law: 'Proposed 2.0',
@@ -93,7 +99,7 @@
     const header = object('div', '', 'page-intro');
     header.append(object('div', 'Applicant services', 'eyebrow'), object('h1','License application workspace'), object('p','Prepare a fictional application for a Texas medical cannabis license. Compare the current DPS process with the proposed 2.0 requirements.'));
     const filing=object('div','','actions');
-    for(const [title,route] of [['Patient application','#compliance/patient'],['Laboratory application','#compliance/lab'],['Other license applications','#compliance/applicant'],['Research credential','#research'],['Proposed fees','#license-fees']])filing.append(link(title,route,'btn'));
+    for(const [title,route] of [['Patient application','#compliance/patient/applyLicense'],['Laboratory application','#compliance/lab/applyLicense'],['Commercial kitchen application','#compliance/manufacturer/applyLicense'],['Other license applications','#compliance/applicant/applyLicense'],['Research credential','#research'],['Proposed fees','#license-fees']])filing.append(link(title,route,'btn'));
     header.append(filing);
     const windowCard = object('section', '', 'bench-card');
     windowCard.append(object('h2','Texas application window'),object('p','Closed for new dispensing organization applications. The last published window ran August 15 to September 15, 2025, closing at 5 p.m. Central. Checked December 14, 2026.'));

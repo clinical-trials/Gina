@@ -14,8 +14,8 @@
     arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'
   };
   const esc=x=>String(x??'').replace(/[&<>"']/g,k=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[k]));
-  const icon=(id)=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+(icons[id]||icons[({patient:'public',caregiver:'public',researcher:'lab',board:'clinician',sustainability:'producer'})[id]]||'')+'</svg>';
-  const labels={public:'Public',patient:'Patient',caregiver:'Caregiver',researcher:'Researcher',board:'Medical board',sustainability:'Sustainability board',clinician:'Clinician',producer:'Producer',lab:'Laboratory',retailer:'Retailer',courier:'Courier',personal:'Personal grower',regulator:'Regulator',cpa:'CPA',applicant:'Applicant'};
+  const icon=(id)=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+(icons[id]||icons[({patient:'public',caregiver:'public',manufacturer:'producer',researcher:'lab',board:'clinician',sustainability:'producer'})[id]]||'')+'</svg>';
+  const labels={public:'Public',patient:'Patient',caregiver:'Caregiver',researcher:'Researcher',board:'Medical board',sustainability:'Sustainability board',clinician:'Physician',producer:'Producer',manufacturer:'Manufacturer / commercial kitchen',lab:'Laboratory',retailer:'Retailer',courier:'Courier',personal:'Personal grower',regulator:'Regulator',cpa:'CPA',applicant:'Applicant'};
   const url=(role,task='')=>role==='public'?'#overview':'#station/'+role+(task?'/'+task:'');
   const job=(key,title,hint,tab,action)=>({key,title,hint,tab,action});
   const jump=(title,hint,href)=>({title,hint,href});
@@ -70,17 +70,35 @@
     },
     applicant:{
       title:'Applicant desk',desc:'Choose the right license class, prepare the evidence and try a fictional filing.',
-      steps:['Choose your class','Prepare the evidence','Open a sample application'],metric:['5','Proposed classes of authorization'],
+      steps:['Choose your class','Prepare the evidence','Open a sample application'],metric:['6','Proposed classes of authorization'],
       actions:[jump('Prepare an application','Select a route and build your evidence checklist.','#apply'),job('file','File a sample business application','Create a fictional commercial licensing case.','licensing','applyLicense'),jump('Official Texas program','Check DPS licensing notices and applicant instructions.','https://www.dps.texas.gov/section/compassionate-use-program')],
       queue:'Sample applications',empty:'No sample applications are open. Choose a class and prepare the evidence first.',rules:[['3','Active dispensers on the Dec. 14, 2026 roster'],['12','Additional conditional selections in 2026']]
     }
   };
-  const startRole=id=>({public:'#overview',researcher:'#research',board:'#board',sustainability:'#sustainability',applicant:'#apply'})[id]||'#compliance/'+id;
-  function mountPicker(root,currentRole='public'){
+  const roleGroups=[
+    ['Community and care',['public','patient','caregiver','clinician']],
+    ['Licensed activities',['producer','manufacturer','lab','retailer','courier','personal','applicant']],
+    ['Research and oversight',['researcher','board','sustainability','cpa','regulator']]
+  ];
+  function startRole(id){
+    return ({public:'#overview',researcher:'#research',board:'#board/review',sustainability:'#sustainability/review',applicant:'#apply'})[id]||'#compliance/'+id;
+  }
+  function mountPicker(root,currentRole,onSwitch){
     const selected=Object.hasOwn(labels,currentRole)?currentRole:'public';
-    const options=Object.entries(labels);
-    root.innerHTML='<nav class="station-picker" aria-label="Choose a workspace"><div class="station-switch-label">Choose your role</div><div class="station-chips">'+options.map(([id,label])=>'<a class="station-chip" href="'+startRole(id)+'"'+(id===selected?' aria-current="page"':'')+'>'+icon(id)+'<span>'+esc(label)+'</span></a>').join('')+'</div><label class="station-select"><span>Choose your role</span><select aria-label="Choose your role">'+options.map(([id,label])=>'<option value="'+id+'"'+(id===selected?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></nav>';
-    root.querySelector('select').addEventListener('change',e=>{location.hash=startRole(e.target.value);});
+    let select=root.querySelector('select');
+    if(!select){
+      const label=document.createElement('label');label.className='station-select';
+      const text=document.createElement('span');text.textContent='Choose your role';label.append(text);
+      select=document.createElement('select');
+      for(const [name,ids] of roleGroups){
+        const group=document.createElement('optgroup');group.label=name;
+        for(const role of ids)group.append(new Option(labels[role],role));
+        select.append(group);
+      }
+      label.append(select);root.replaceChildren(label);
+    }
+    select.value=selected;
+    select.onchange=()=>onSwitch(select.value,startRole(select.value));
   }
   function taskLink(role,a){return a.href||url(role,a.key);}
   function queueRows(role,s){
@@ -143,5 +161,5 @@
     }
     box.setAttribute('aria-busy','false');
   }
-  scope.roleDesk={mountPicker,render};
+  scope.roleDesk={mountPicker,render,startRole,labels};
 })(globalThis);

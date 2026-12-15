@@ -25,26 +25,71 @@ const paths = {
 };
 function icon(id,cls=''){return '<svg class="line '+cls+'" aria-hidden="true" viewBox="0 0 24 24">'+paths[id]+'</svg>';}
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const navGroups=[
-  ['Program guide',[['overview','grid','Overview'],['law','book','Proposed legislation'],['rules','file','Policy & sources'],['timeline','time','Policy timeline'],['faq','help','Public FAQ'],['safety','shield','Report an event'],['family','people','Children & pets'],['apply','file','License applications']]],
-  ['Patient services',[['compliance/patient','people','Patient license'],['compliance/caregiver','people','Caregiver access'],['license-fees','fee','License fees']]],
-  ['Clinical access',[['physicians','people','Physician directory'],['compliance/clinician','doctor','Physician patient panel'],['cme','cap','CME directory']]],
-  ['Regulatory oversight',[['compliance/regulator','desk','Regulatory casework'],['board','doctor','Medical advisory board'],['sustainability','leaf','Sustainability board'],['research','cap','Research portal'],['workbench','desk','Oversight guides'],['revenue','fee','Fee & revenue planner']]]
-];
-const nav=navGroups.flatMap(x=>x[1]);
-const roles=[['Producers','leaf','Cultivation & processing','environment','R.02'],['Laboratories','lab','Testing & lot release','laboratory','R.03'],['Retailers','shop','Patient dispensing','dispensing','R.04'],['Couriers','truck','Custody & delivery','delivery','R.05'],['Personal production','home','Residential permits','personal','R.06']];
+const guideNav={
+  overview:['overview','grid','Public home'],law:['law','book','Proposed legislation'],rules:['rules','file','Policy & sources'],
+  trace:['trace','leaf','Trace the supply chain'],timeline:['timeline','time','Texas policy timeline'],faq:['faq','help','Common questions'],
+  physicians:['physicians','people','Find a physician'],family:['family','people','Children & pets'],safety:['safety/report','shield','Report a safety concern'],
+  fees:['license-fees','fee','Proposed license fees'],cme:['cme','cap','Physician education'],apply:['apply','file','Application guide'],
+  board:['board','doc','Medical condition petitions'],sustainability:['sustainability','leaf','Environmental docket']
+};
+const roleTasks={
+  patient:[['','My patient license'],['updatePatient','Update my details'],['renewLicense','Renew my license'],['applyLicense','Apply for a license']],
+  caregiver:[['','My caregiver credential'],['applyLicense','Apply for a patient link'],['renewLicense','Renew my credential']],
+  clinician:[['','My clinical panel'],['reviewChart','Sign a patient review'],['applyLicense','Verify physician credentials']],
+  producer:[['','Production desk'],['registerInput','Register harvested material'],['createInputManifest','Send material to a manufacturer'],['registerLot','Register flower for testing'],['applyLicense','Apply for a producer license']],
+  manufacturer:[['','Commercial kitchen desk'],['receiveManifest','Receive a producer shipment'],['manufactureBatch','Record a manufacturing batch'],['createFinishedManifest','Send a finished batch'],['applyLicense','Apply for a kitchen license']],
+  lab:[['','Laboratory desk'],['recordTest','Record independent test results'],['applyLicense','Apply for a lab license']],
+  retailer:[['','Dispensing desk'],['receiveManifest','Receive a licensed shipment'],['handoff','Verify and dispense'],['moveDelivery','Record a return'],['applyLicense','Apply for a retailer license']],
+  courier:[['','Courier desk'],['dispatchManifest','Dispatch a transfer'],['moveDelivery','Complete or return a delivery'],['applyLicense','Apply for a courier license']],
+  personal:[['','My household permit'],['countHousehold','File a household count'],['applyLicense','Apply for a permit'],['renewLicense','Renew my permit']],
+  cpa:[['','My engagements'],['auditSales','File agreed-upon procedures'],['applyLicense','Verify CPA credentials']],
+  regulator:[['','Regulatory casework'],['decideLicense','Decide an application'],['clearInput','Review producer material'],['releaseLot','Release a tested lot'],['recallLot','Hold or recall a lot'],['establishInfraction','Record a final infraction']]
+};
+function navGroups(role){
+  const help=(...keys)=>['Reference',keys.map(k=>guideNav[k])];
+  const work=(label,links)=>[label,links];
+  if(role==='public')return [
+    work('Public guide',['overview','physicians','faq','trace','timeline','law'].map(k=>guideNav[k])),
+    work('Health & safety',[guideNav.family,guideNav.safety]),
+    work('Public participation',[guideNav.board,guideNav.sustainability])
+  ];
+  if(role==='applicant')return [work('License applications',[guideNav.apply,['compliance/applicant/applyLicense','file','File a sample application'],guideNav.fees]),help('law','safety')];
+  if(role==='researcher')return [work('Research',[['research','cap','My studies and protocols'],['law/1.2.10','book','Research credentials and privacy']]),help('safety')];
+  if(role==='board')return [work('Medical advisory board',[['board/review','doctor','Board review and decisions'],guideNav.board,['law/1.2.7','book','Appointment and duties'],['law/1.2.8','doc','Condition petition procedure']])];
+  if(role==='sustainability')return [work('Sustainability advisory board',[['sustainability/review','leaf','Board and agency review'],guideNav.sustainability,['law/1.2.11','book','Board authority and duties']])];
+  const desk=roleTasks[role];if(!desk)return navGroups('public');
+  const links=desk.map(([action,label])=>['compliance/'+role+(action?'/'+action:''),action?'file':'desk',label]);
+  if(role==='regulator')return [work('Regulatory decisions',links),work('Oversight',[
+    ['safety/review','shield','Safety event review'],['workbench','desk','Inspection procedures'],['research/review','cap','Research access decisions'],['revenue','fee','Annual revenue planner'],['workbench/outlook','time','12-month policy watch']
+  ]),help('fees','law','trace')];
+  const guides={
+    patient:['physicians','family','safety','law'],caregiver:['physicians','family','safety','law'],clinician:['cme','safety','law'],
+    producer:['trace','fees','safety','law'],manufacturer:['trace','fees','safety','law'],lab:['trace','fees','safety','law'],
+    retailer:['trace','fees','safety','law'],courier:['trace','fees','safety','law'],personal:['fees','family','safety','law'],cpa:['law']
+  };
+  return [work(window.roleDesk.labels[role],links),help(...guides[role])];
+}
 const tabs=[['licensing','Licensing'],['laboratory','Laboratory'],['dispensing','Dispensing'],['delivery','Courier'],['personal','Personal permits'],['environment','Environment'],['finance','Finance'],['audits','Audits'],['enforcement','Infractions & diversion'],['clinical','Clinical credentials'],['outdoor','Outdoor endorsement'],['outlook','12-month policy watch']];
 const side=document.querySelector('#sidebar');
-side.innerHTML='<a class="brand" href="#overview"><img src="mark.svg" alt=""><span><strong>Texas</strong><small>CANNABIS POLICY</small></span></a><nav class="nav-groups">'+navGroups.map(([g,arr])=>'<div class="nav-group"><p class="nav-label">'+g+'</p>'+arr.map(([id,ic,title])=>'<a class="navitem" data-page="'+id+'" href="#'+id+'">'+icon(ic)+title+'</a>').join('')+'</div>').join('')+'</nav><div class="sidebar-bottom"><strong>December 2026</strong>Independent proposal for review</div>';
+function renderSidebar(role,pageRoute){
+  const groups=navGroups(role),links=groups.flatMap(group=>group[1]);
+  const current=links.filter(([href])=>href===pageRoute||pageRoute.startsWith(href+'/')).sort((a,b)=>b[0].length-a[0].length)[0];
+  const home=window.roleDesk.startRole(role);
+  side.innerHTML='<a class="brand" href="'+home+'"><img src="mark.svg" alt=""><span><strong>Texas</strong><small>CANNABIS POLICY</small></span></a><nav class="nav-groups" aria-label="'+escapeHtml(window.roleDesk.labels[role])+' navigation">'+groups.map(([title,items])=>'<div class="nav-group"><p class="nav-label">'+escapeHtml(title)+'</p>'+items.map(item=>{
+    const [href,ic,label]=item;
+    return '<a class="navitem" data-page="'+href+'" href="#'+href+'"'+(item===current?' aria-current="page"':'')+'>'+icon(ic)+escapeHtml(label)+'</a>';
+  }).join('')+'</div>').join('')+'</nav><div class="sidebar-bottom"><strong>December 2026</strong>Independent proposal for review</div>';
+  return current?.[2];
+}
 const intro=(label,title,desc)=>'<div class="page-intro"><div class="eyebrow">'+label+'</div><h1>'+title+'</h1><p>'+desc+'</p></div>';
 const btn=(url,label,ic,cls='')=>'<a class="btn '+cls+'" href="'+url+'">'+(ic?icon(ic):'')+label+'</a>';
 const panelRow=(url,kind,title,desc,year=false)=>'<a class="panelrow" href="'+url+'">'+(year?'<span class="tile-year">'+kind+'</span>':'<span class="ibox">'+icon(kind)+'</span>')+'<span><b>'+title+'</b><small>'+desc+'</small></span>'+icon('chevron','edge')+'</a>';
 const refs=arr=>'<div class="refs">'+(arr||[]).map(x=>'<a href="'+escapeHtml(x.url)+'">'+escapeHtml(x.label)+'</a>').join('')+'</div>';
 function overview(){
   main.innerHTML='<section class="hero"><div class="hero-content"><div class="eyebrow">Proposed regulatory framework</div><h1>Texas Medical<br>Cannabis 2.0</h1><p>This proposed Texas medical cannabis program would support continuity of care for patients. The state would track each plant through production and verify the sale of finished flower or cannabis-derived products to an authorized patient or caregiver.</p><div class="actions">'+btn('#law','Read the proposed law','book','primary')+btn(pdf,'Download PDF','down','ghost')+'</div></div></section>'+
-    '<section class="home-safety"><div><span class="eyebrow">Public health &amp; patient safety</span><h2>Get help or report a concern</h2></div><div class="actions">'+btn('#family','Exposure in a child or pet','people')+btn('#safety','Report an adverse event','shield')+btn('#compliance/patient','Open my patient account','doctor')+'</div></section><div class="sectionhead"><div><h2>Regulated roles</h2><p>Explore the proposed rules and controls for each license class.</p></div><a class="mini-link" href="#apply">License applications</a></div><section class="cardgrid" aria-label="Proposed license classes">'+roles.map((r,i)=>'<a class="role-card" href="#station/'+['producer','lab','retailer','courier','personal'][i]+'"><span class="ibox">'+icon(r[1])+'</span><h3>'+r[0]+'</h3><small>'+r[2]+'</small></a>').join('')+'</section>'+
-    '<div class="home-lower"><section class="panel"><div class="boxhead"><h2>Patient & clinician access</h2></div>'+panelRow('#research','cap','Apply for research access','Study program access, policy changes or patient outcomes')+panelRow('#physicians','people','Find a physician','Live statewide physician search through Texas DPS')+panelRow('https://www.dps.texas.gov/sites/default/files/documents/rsd/cup/docs/patients/cy2026-patients.pdf','file','184,838 patients listed in CURT','Lifetime count through November 2026 · DPS report, PDF')+panelRow('#rules/care','doctor','Continue a 1:10 compound','How 2.0 would protect existing treatment')+panelRow('#cme','cap','Browse physician CME','Online learning and destination conferences')+'</section><section class="panel"><div class="boxhead"><h2>Regulator workspace</h2></div>'+panelRow('#compliance/regulator','desk','Review license applications','Try the workflows with fictional case records')+panelRow('#revenue','fee','Model licensing revenue','Adjust fees, volumes and waivers by class')+panelRow('#rules/crosswalk','book','Compare current law and the proposal','Statutes, DPS rules and changes that need legislation')+panelRow('#workbench/audits','shield','Inspect an audit trail','Trace a proposed sale to its supporting evidence')+panelRow('https://www.dps.texas.gov/section/compassionate-use-program/reports-statistics','file','Official program statistics','DPS patient counts, physician counts and evaluation reports')+'</section></div>'+
-    '<div class="sectionhead"><div><h2>How Texas got here</h2></div><a class="mini-link" href="#timeline">Full timeline</a></div><div class="panel">'+panelRow('#timeline/1972','1972','Texas studies marijuana policy','Read the original Texas Senate staff report',true)+panelRow('#timeline/2015','2015','Texas creates the medical program','Senate Bill 339 opens access for intractable epilepsy',true)+panelRow('#timeline/2025','2025','Texas changes the dose standard','House Bill 46 sets a 10 mg limit per dosage unit',true)+'</div>';
+    '<section class="home-safety"><div><span class="eyebrow">Public health &amp; patient safety</span><h2>Get help or report a concern</h2></div><div class="actions">'+btn('#family','Child or pet exposure','people')+btn('#safety','Report an adverse event','shield')+'</div></section><section class="service-finder" aria-label="Public services"></section>'+
+    '<div class="sectionhead"><h2>How Texas got here</h2><a class="mini-link" href="#timeline">Full timeline</a></div><div class="panel">'+panelRow('#timeline/1972','1972','Texas studies marijuana policy','Read the original Texas Senate staff report',true)+panelRow('#timeline/2015','2015','Texas creates the medical program','Senate Bill 339 opens access for intractable epilepsy',true)+panelRow('#timeline/2019','2019','Texas expands medical eligibility','Read House Bill 3703',true)+'</div>';
+  window.publicServices.finder(main.querySelector('.service-finder'));
 }
 function rulePage(id){
   const items=window.ruleChapters;
@@ -74,21 +119,38 @@ function faq(){
   document.querySelector('#faq-q').oninput=update;document.querySelector('#faq-cat').onchange=update;update();
 }
 async function page(){
- let [name,sub,task]=location.hash.slice(1).split('/');if(name==='station'&&['patient','caregiver'].includes(sub))name='compliance';if(name==='station'&&['board','sustainability','researcher'].includes(sub)){name=sub==='researcher'?'research':sub;sub='';}if(!name)name=location.pathname.replace(/\/$/,'')==='/clinician'?'clinicians':'overview';
+ let [name,sub,task]=location.hash.slice(1).split('/');if(!name)name=location.pathname.replace(/\/$/,'')==='/clinician'?'clinicians':'overview';
  if(name==='main-content'){history.replaceState(null,'','#overview');name='overview';}
- const perspectives=['public','patient','caregiver','researcher','sustainability','board','clinician','producer','lab','retailer','courier','personal','regulator','cpa','applicant'];
  if(name==='role'){name='station';sub=['producer','lab','retailer','courier','personal'][Number(sub)]||'producer';}
- if(name==='station'&&!perspectives.includes(sub))sub='public';
- if(name==='station'&&sub==='public'){name='overview';sub='';}
- let current='public';try{const previous=sessionStorage.getItem('policy-review-role');if(perspectives.includes(previous))current=previous;}catch{}
- if(name==='compliance'&&perspectives.includes(sub))current=sub;else if(name==='research')current=sub==='review'?'regulator':'researcher';else if(name==='board')current='board';else if(name==='sustainability')current='sustainability';else if(name==='station')current=sub;else if(name==='overview')current='public';else if(name==='workbench'||name==='revenue'||(name==='safety'&&sub==='review'))current='regulator';else if(name==='clinicians')current='clinician';else if(name==='apply')current='applicant';
+ const workspace=window.roleDesk;
+ if((name==='station'||name==='compliance')&&!Object.hasOwn(workspace.labels,sub)){name='overview';sub='';task='';}
+ if(name==='compliance'&&['public','researcher','sustainability'].includes(sub)){
+   [name,sub]=workspace.startRole(sub).slice(1).split('/');task='';
+ }
+ if(name==='station'&&['public','patient','caregiver','manufacturer','researcher','sustainability','board'].includes(sub)){
+   [name,sub]=workspace.startRole(sub).slice(1).split('/');
+ }
+ let current='public';try{const previous=sessionStorage.getItem('policy-review-role');if(Object.hasOwn(workspace.labels,previous))current=previous;}catch{}
+ if(name==='station'||name==='compliance')current=Object.hasOwn(workspace.labels,sub)?sub:'public';
+ else if(name==='research')current=sub==='review'?'regulator':'researcher';
+ else if(name==='workbench'||name==='revenue'||(name==='safety'&&sub==='review'))current='regulator';
+ else if(['board','sustainability'].includes(name)&&sub==='review')current=current==='regulator'?'regulator':name;
+ else if(name==='clinicians'||name==='cme')current='clinician';
+ else if(name==='apply')current='applicant';
+ else if(name==='overview')current='public';
  try{sessionStorage.setItem('policy-review-role',current);}catch{}
- window.roleDesk.mountPicker(document.querySelector('#role-picker'),current);
- const item=nav.find(x=>x[0]===name+'/'+sub)||nav.find(x=>x[0]===name);const label=item?.[2]||(['station','compliance'].includes(name)?'Role workspace':'Overview');
- document.querySelector('#page-name').textContent=label;document.title=label+' · Texas Medical Cannabis 2.0';
- document.querySelectorAll('.navitem').forEach(n=>{if(n.dataset.page===(item?.[0]||name))n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');});
+ document.body.dataset.workspaceRole=current;
+ workspace.mountPicker(document.querySelector('#role-picker'),current,(role,href)=>{
+   try{sessionStorage.setItem('policy-review-role',role);}catch{}
+   if(location.hash===href)run();else location.hash=href;
+ });
+ const route=[name,sub,task].filter(Boolean).join('/');
+ const shownRoute=name==='safety'&&!sub?'safety/report':route;
+ const title=renderSidebar(current,shownRoute)||({rules:'Policy guide',faq:'Common questions',law:'Proposed legislation',timeline:'Texas policy timeline',trace:'Trace the supply chain',family:'Children & pets',physicians:'Find a physician',safety:'Report a safety concern',cme:'Physician education',board:'Medical advisory board',sustainability:'Sustainability board',apply:'License applications','license-fees':'Proposed license fees',overview:'Public home'}[name])||workspace.labels[current]+' workspace';
+ document.querySelector('#page-name').textContent=title;document.title=title+' · Texas Medical Cannabis 2.0';
  closeMenu();window.scrollTo({top:0,behavior:'instant'});main.innerHTML='';
- if(name==='compliance')await window.complianceUI.render(main,sub);
+ if(name==='compliance')await window.complianceUI.render(main,sub,task);
+ else if(name==='trace')window.publicServices.render(main,sub,current);
  else if(name==='license-fees')window.complianceUI.feeTable(main);
  else if(name==='board')await window.medicalBoard.render(main,sub==='review'?'review':'public');
  else if(name==='research')await window.medicalResearch.render(main,sub==='review'?'review':'researcher');

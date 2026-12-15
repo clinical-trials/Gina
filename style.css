@@ -6,8 +6,25 @@
 @media(max-width:680px){main{padding:16px 14px 32px}.topbar{padding:0 14px}.crumb{gap:7px;font-size:13px}.hero{min-height:320px;padding:24px}.hero-content{width:100%}.hero:before{background-position:center right -140px;opacity:.71}.hero:after{background:linear-gradient(90deg,rgba(16,62,51,.99) 12%,rgba(16,62,51,.83) 58%,rgba(16,62,51,.25) 100%)}.hero h1{font-size:clamp(39px,9.6vw,61px)}.hero p{max-width:34ch}.sectionhead{margin:24px 0 12px;align-items:start}.sectionhead p{font-size:14px}.cardgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.role-card{min-height:132px}.role-card:last-child{grid-column:span 2;display:grid;grid-template-columns:40px 1fr;min-height:75px;gap:0 10px;align-content:center}.role-card:last-child .ibox{grid-row:span 2}.role-card:last-child h3{margin:0}.home-lower{grid-template-columns:1fr;gap:13px;margin-top:16px}.timeline-item{grid-template-columns:70px 1fr;gap:8px}.timeline-item .year{font-size:18px}.toolbar label,.filters label{min-width:0;max-width:100%}.toolbar{align-items:stretch}.tooltabs a{flex:1 0 auto;text-align:center}.brand small,.nav-label{font-size:12px}.hero .eyebrow{font-size:11px}.hero .actions .btn{font-size:13px;padding:11px 13px}.reading{overflow-x:auto}.crumb span{display:none}.crumb b{display:none}.draft{white-space:nowrap}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 
-.help-strip{display:flex;gap:.3rem 1.15rem;align-items:center;flex-wrap:wrap;padding:.55rem clamp(1rem,3vw,2.7rem);color:#492f21;background:#f5e7d6;border-bottom:1px solid #e4cfb9;font:500 .79rem/1.45 "DM Sans",Arial,sans-serif}
-.help-strip a{color:#583015;font-weight:750;text-underline-offset:3px}.help-strip .help-more{margin-left:auto}.family-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0 1.5rem}.family-card{padding:clamp(1.15rem,3.5vw,2.2rem);border-radius:12px;border:1px solid #d3dcd3;background:#fff;color:#203d32}.family-card h2{font:500 clamp(1.6rem,2.8vw,2rem)/1.15 Georgia,serif;margin:1rem 0}.family-card p{line-height:1.6}.family-card>a:not(.btn){color:#205338;text-underline-offset:3px}.family-card .btn{margin:.2rem 0}.family-card .eyebrow{color:#62503a}
-@media(max-width:730px){.family-grid{grid-template-columns:1fr}.help-strip{gap:.12rem .7rem;font-size:.75rem}.help-strip .help-more{margin-left:0}}
+.help-strip{
+  display:flex;align-items:stretch;flex-wrap:wrap;gap:0;
+  padding:0 clamp(.9rem,3vw,2.7rem);color:#981827;background:#fff3f2;
+  border-top:3px solid #be2336;border-bottom:1px solid #e7b8bd;
+  font:600 .87rem/1.35 var(--sans);
+}
+.help-strip a,.help-strip a:visited{display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:.22rem .5rem;min-height:44px;color:inherit;text-decoration:none}
+.help-strip .help-phone,.help-strip .help-urgent{padding:.35rem 1rem .35rem 0}
+.help-strip .help-urgent{border-left:1px solid #de9ca4;padding-left:1rem}
+.help-strip strong,.help-strip .help-more{font-weight:750;text-decoration:underline;text-underline-offset:3px}
+.help-strip strong,.help-strip small{white-space:nowrap}.help-strip small{font:inherit}
+.help-strip .help-more{margin-left:auto}.help-strip a:hover{background:#fbe4e5}
+.help-strip a:focus-visible{outline:3px solid #981827;outline-offset:-3px}
+@media(max-width:730px){
+  .help-strip{display:grid;grid-template-columns:minmax(0,1fr);font-size:.89rem}
+  .help-strip .help-phone,.help-strip .help-urgent,.help-strip .help-more{margin:0;border:0;padding:.45rem 0;justify-content:space-between}
+  .help-strip .help-urgent,.help-strip .help-more{border-top:1px solid #e7b8bd}
+}
+.family-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0 1.5rem}.family-card{padding:clamp(1.15rem,3.5vw,2.2rem);border-radius:12px;border:1px solid #d3dcd3;background:#fff;color:#203d32}.family-card h2{font:500 clamp(1.6rem,2.8vw,2rem)/1.15 Georgia,serif;margin:1rem 0}.family-card p{line-height:1.6}.family-card>a:not(.btn){color:#205338;text-underline-offset:3px}.family-card .btn{margin:.2rem 0}.family-card .eyebrow{color:#62503a}
+@media(max-width:730px){.family-grid{grid-template-columns:1fr}}
 
 .law-group{max-width:90ch;margin:1.8rem 0}.law-group>h2{font:500 clamp(1.3rem,2.8vw,1.8rem)/1.25 Georgia,serif;color:var(--ink)}.law-group .faq-item p{margin:.8rem 0;line-height:1.62}.law-group .faq-item summary{font-weight:650;line-height:1.45}

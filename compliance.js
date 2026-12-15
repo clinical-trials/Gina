@@ -4,6 +4,7 @@
     patient:['My patient license','Apply, update your details or request renewal. Your physician sets the treatment schedule.'],
     caregiver:['Caregiver access','Check your linked authorization before collecting a patient’s prescribed product.'],
     clinician:['My clinical panel','Review assigned patient records, document follow-up and check the current order.'],
+    manufacturer:['Commercial kitchen','Receive a producer shipment, reconcile its contents and link the finished batch to the source manifest.'],
     producer:['Production & custody','Register a lot and follow its independent test and release decision.'],
     lab:['Independent laboratory','Apply for a laboratory license, receive assigned samples and record test findings.'],
     retailer:['Dispensing counter','Verify the patient, prescriber, order, product and remaining quantity at handoff.'],
@@ -14,7 +15,7 @@
     board:['Board member credential','Review the appointment record. The medical and sustainability boards maintain separate dockets.'],
     applicant:['License application','Select the credential for your activity and submit its supporting references.']
   };
-  const labels={licenses:'Credentials & applications',orders:'Treatment orders',reviews:'Clinical reviews',assignments:'Assignments',lots:'Product lots',sales:'Handoffs',incidents:'Safety reports',findings:'Audit findings',enforcements:'Enforcement decisions',households:'Household inventory',events:'Activity history'};
+  const labels={inputs:'Source lots',manifests:'Transfer manifests',licenses:'Credentials & applications',orders:'Treatment orders',reviews:'Clinical reviews',assignments:'Assignments',lots:'Product lots',sales:'Handoffs',incidents:'Safety reports',findings:'Audit findings',enforcements:'Enforcement decisions',households:'Household inventory',events:'Activity history'};
   const money=n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(n);
   function el(tag,txt,cls){const node=document.createElement(tag);if(txt!==undefined&&txt!==null)node.textContent=String(txt);if(cls)node.className=cls;return node;}
   function link(label,url,cls=''){const a=el('a',label,cls);a.href=url;return a;}
@@ -59,7 +60,7 @@
   }
   function records(view,role){
     const box=el('section',null,'ops-records');box.append(el('h2',role==='clinician'?'My assigned records':'Workspace records'));
-    const preferred=role==='clinician'?['orders','reviews','licenses']:['licenses','lots','orders'];const keys=[...new Set([...preferred,...Object.keys(labels)])].filter(k=>view[k]?.length);
+    const preferred=({clinician:['orders','reviews','licenses'],manufacturer:['manifests','lots','licenses'],producer:['inputs','manifests','lots'],courier:['manifests','sales'],retailer:['manifests','lots','sales']})[role]||['licenses','lots','orders'];const keys=[...new Set([...preferred,...Object.keys(labels)])].filter(k=>view[k]?.length);
     if(!keys.length)box.append(el('p','Your submitted records will appear here.','ops-note'));
     for(const k of keys){
       const det=el('details'),sum=el('summary',labels[k]+'  ·  '+view[k].length);det.append(sum);det.open=k===keys[0];
@@ -80,15 +81,32 @@
       const label=el('label',field.label),input=el(field.type==='select'?'select':'input');
       if(field.type==='select'){
         input.append(new Option('Choose an option',''));for(const op of field.options||[])input.append(new Option(op.label,op.value));
-        if(field.options?.length===1)input.value=field.options[0].value;
+        if(field.required&&field.options?.length===1)input.value=field.options[0].value;
       }else input.type=field.type;
       input.name=field.name;input.required=!!field.required;
       for(const k of ['min','max','step','placeholder','maxLength'])if(field[k]!=null)input[k]=field[k];
       if(input.type==='text'){input.maxLength=160;input.autocomplete='off';}
       if(field.type==='checkbox'){label.className='ops-check';label.prepend(input);}else label.append(input);form.append(label);
     }
+    if(['receiveManifest','dispatchManifest'].includes(action.type)){
+      const pick=form.elements.namedItem('manifest'),expected=el('div',null,'ops-expect');
+      expected.setAttribute('aria-live','polite');
+      const show=()=>{const m=data.view.manifests?.find(row=>row.id===pick?.value);expected.replaceChildren();expected.hidden=!m;if(m)expected.append(el('strong','Declared on manifest '+m.manifestRef),el('p',m.fromSite+' → '+m.toSite),el('p','Expected '+m.quantity+' '+m.basis+' · Seal '+m.sealRef));};
+      pick?.addEventListener('change',show);show();if(pick)pick.closest('label').after(expected);
+    }
+    const missing=action.fields.filter(f=>f.required&&f.type==='select'&&!f.options?.length);
+    const hints={
+      receiveManifest:'A courier must dispatch a prepared manifest to this licensed site before it can be received.',
+      manufactureBatch:'A received input manifest with available material and the required licensed trading partners is needed to record a batch.',
+      createInputManifest:'A cleared source lot and active kitchen and courier licenses are required before a shipment can be prepared.',
+      createFinishedManifest:'An independently tested and released finished batch is required for an outbound manifest.',
+      dispatchManifest:'A sender must prepare a manifest assigned to your courier license before dispatch.'
+    };
+    if(missing.length){
+      const note=el('p',hints[action.type]||'No eligible record is available for '+missing.map(f=>f.label.toLowerCase()).join(', ')+'.','ops-pending');form.insertBefore(note,form.children[2]||null);
+    }
     const refs=el('div',null,'ops-links');for(const s of action.sections||[])refs.append(link('§ '+s,'#law/'+s));
-    const submit=el('button','Submit '+action.label.toLowerCase(),'ops-submit');submit.type='submit';const message=el('p');message.setAttribute('role','alert');
+    const submit=el('button',action.type==='applyLicense'?'Submit application':action.label,'ops-submit');submit.type='submit';submit.disabled=missing.length>0;const message=el('p');message.setAttribute('role','alert');
     form.append(refs,submit,message);let receipt,values;
     form.onsubmit=async e=>{e.preventDefault();const command={type:action.type};
       for(const f of action.fields){const i=form.elements.namedItem(f.name);if(f.type==='checkbox')command[f.name]=i.checked;else if(i.value!=='') command[f.name]=f.type==='number'?Number(i.value):i.value;}
@@ -97,9 +115,10 @@
       try{await save({version:data.version,revision:data.revision,command,operation:receipt});}catch(err){message.textContent=err.message;submit.disabled=false;}
     };area.replaceChildren(form);
   }
-  async function render(root,requested){
+  async function render(root,requested,requestedAction){
     const role=Object.hasOwn(desks,requested)?requested:'patient';
     let profile='existing';try{profile=sessionStorage.getItem('gina-profile-'+role)||profile;}catch{}
+    if(requestedAction==='applyLicense'&&!['regulator','board'].includes(role)){profile='new';try{sessionStorage.setItem('gina-profile-'+role,profile);}catch{}}
     const wrap=el('section',null,'ops-work');root.replaceChildren(wrap);
     async function refresh(notification='',incoming){
       const header=el('div',null,'ops-banner'),text=el('div');text.append(el('small','PROPOSED PROGRAM   /   ROLE WORKSPACE'),el('h1',desks[role][0]),el('p',desks[role][1]));header.append(text,rateCard(role));wrap.replaceChildren(header);
@@ -109,18 +128,18 @@
       if(!root.contains(wrap))return;
       const context=el('div',null,'ops-context');context.append(el('b',data.mode==='local'?'Fictional records on this device':data.mode==='review'?'Signed-in private review':'Assigned account'),el('span',data.actor.id+' · '+data.revision));controls.append(context);
       if(data.mode!=='assigned'&&!['regulator','board'].includes(role)){
-        const label=el('label','Review as '),sel=el('select');sel.setAttribute('aria-label','Review profile');sel.append(new Option('Existing participant','existing'),new Option('New applicant','new'));sel.value=profile;sel.onchange=()=>{profile=sel.value;sessionStorage.setItem('gina-profile-'+role,profile);refresh();};label.append(sel);controls.append(label);
+        const label=el('label','Review as '),sel=el('select');sel.setAttribute('aria-label','Review profile');sel.append(new Option('Existing participant','existing'),new Option('New applicant','new'));sel.value=profile;sel.onchange=()=>{profile=sel.value;requestedAction=null;sessionStorage.setItem('gina-profile-'+role,profile);refresh();};label.append(sel);controls.append(label);
       }
       if(notification){const n=el('p',notification,'ops-saved');n.setAttribute('role','status');wrap.append(n);}
       const links=el('nav',null,'ops-links');links.setAttribute('aria-label','Related work');
-      for(const [title,href] of [['Report an adverse event','#safety'],['Children & pets','#family'],['Role guide','#station/'+(['patient','caregiver','board'].includes(role)?'public':role)],...(role==='regulator'?[['Fees & revenue','#revenue'],['IRB review','#research/review'],['Medical board','#board/review'],['Sustainability board','#sustainability/review']]:role==='clinician'?[['Physician CME','#cme']]:role==='board'?[['Medical board','#board/review'],['Sustainability board','#sustainability/review']]:[])])links.append(link(title,href));
+      for(const [title,href] of [['Report an adverse event','#safety'],['Children & pets','#family'],...(['manufacturer','producer','courier','retailer','lab','regulator'].includes(role)?[['Plant-to-sale guide','#trace/'+({manufacturer:'receive',producer:'grow',courier:'ship',retailer:'sell',lab:'test',regulator:'test'})[role]]]:[]),...(role==='regulator'?[['Fees & revenue','#revenue'],['IRB review','#research/review'],['Medical board','#board/review'],['Sustainability board','#sustainability/review']]:role==='clinician'?[['Physician CME','#cme']]:role==='board'?[['Medical board','#board/review'],['Sustainability board','#sustainability/review']]:[])])links.append(link(title,href));
       wrap.append(links);
       const columns=el('div',null,'ops-columns'),actions=el('section',null,'ops-actions'),active=el('div');actions.append(el('h2','Available actions'));
       const select=el('select');select.setAttribute('aria-label','Select an action');
       for(const a of data.actions)select.append(new Option(a.label,a.type));
-      const preferred=profile==='new'?'applyLicense':({patient:'updatePatient',clinician:'reviewChart',lab:'recordTest',regulator:'decideLicense',personal:'countHousehold',producer:'registerLot',retailer:'handoff',courier:'moveDelivery',cpa:'auditSales'})[role];
+      const preferred=requestedAction||(profile==='new'?'applyLicense':({patient:'updatePatient',clinician:'reviewChart',lab:'recordTest',regulator:'decideLicense',personal:'countHousehold',producer:'registerLot',retailer:'handoff',courier:'dispatchManifest',manufacturer:'receiveManifest',cpa:'auditSales'})[role]);
       if(data.actions.some(a=>a.type===preferred))select.value=preferred;
-      if(data.actions.length){actions.append(select,active);select.onchange=()=>renderForm(active,data.actions.find(a=>a.type===select.value),data,async body=>{const result=await service(role,profile,body);await refresh('Saved to the activity history.',result);});select.onchange();}
+      if(data.actions.length){const caption=el('label','Choose an action');caption.className='ops-action-label';select.id='workspace-action';caption.htmlFor=select.id;actions.append(caption,select,active);select.onchange=()=>renderForm(active,data.actions.find(a=>a.type===select.value),data,async body=>{const result=await service(role,profile,body);const last=result.view.events?.at(-1);await refresh(last?'Saved · '+last.label+' · '+last.target:'Saved to the activity history.',result);});select.onchange();}
       columns.append(actions,records(data.view,role));wrap.append(columns);
     }
     await refresh();
