@@ -1,11 +1,21 @@
-# Gina
+# Texas Medical Cannabis 2.0
 
-Preliminary ideas for discussion about a future Texas medical cannabis program. Texas has an existing Compassionate Use Program administered by the Department of Public Safety (DPS). The ideas below would require legislative and regulatory action. They confer no authority to grow, sell, transport, test or possess cannabis.
+[Open the public review website](https://clinical-trials.github.io/Gina/) · [Private policy workspace](https://texas-cannabis-policy-review.yoyoyoyoyoyoyoyoyoyoyo.chatgpt.site) · [Proposed law in PDF](https://texas-cannabis-policy-review.yoyoyoyoyoyoyoyoyoyoyo.chatgpt.site/Texas-Medical-Cannabis-2.0.pdf) · [Editable Word edition](https://texas-cannabis-policy-review.yoyoyoyoyoyoyoyoyoyoyo.chatgpt.site/Texas-Medical-Cannabis-2.0.docx)
 
-- **Patients and physicians.** Preserve valid treatment records, remaining prescription balances and access to prescribed dosage forms during a transition. Support physician education, informed decisions and reporting of adverse events.
-- **License each activity.** Consider separate authority for producers, independent testing laboratories, retail dispensers and couriers. License laboratories for the methods and products they can test. Trace each released lot through retail or delivery to the authorized recipient.
-- **Product and child safety.** Evaluate measured doses, child-resistant and clearly labeled packages, restrictions on candy-like forms, and a planned transition for patients using an affected product. Give families clear instructions for safe storage and accidental exposure.
-- **Personal production.** Discuss one residential permit with a household cap of six rooted plants, including at most three flowering plants. Any pilot would need express legal authority, safeguards for children, testing, controlled packaging and a prohibition on resale.
-- **Oversight and funding.** Publish licensing criteria, decision reasons and fee assumptions. Test dispensing evidence through regulator inspections and independent CPA agreed-upon procedures. Estimate administrative costs, fee waivers, and support for rural testing and patient access before setting fees.
+This is an independent preliminary proposal for Texas. The website simulates licensing, patient access, product release and public oversight with fictional records. Agency action and legislation would be required to implement the proposal.
 
-For the program in effect today, consult the [Texas DPS Compassionate Use Program](https://www.dps.texas.gov/section/compassionate-use-program), [licensed dispensing organizations](https://www.dps.texas.gov/section/compassionate-use-program/licensed-dispensaries) and [DPS application instructions](https://www.dps.texas.gov/section/compassionate-use-program/new-applications).
+## Explore by role
+
+- [Patient medical-use license](https://clinical-trials.github.io/Gina/#compliance/patient), [caregiver authorization](https://clinical-trials.github.io/Gina/#compliance/caregiver) and [clinician panel](https://clinical-trials.github.io/Gina/#compliance/clinician)
+- [Producer](https://clinical-trials.github.io/Gina/#compliance/producer), [independent laboratory](https://clinical-trials.github.io/Gina/#compliance/lab), [retailer](https://clinical-trials.github.io/Gina/#compliance/retailer), [courier](https://clinical-trials.github.io/Gina/#compliance/courier) and [personal production](https://clinical-trials.github.io/Gina/#compliance/personal)
+- [Regulator casework](https://clinical-trials.github.io/Gina/#compliance/regulator), [CPA engagements](https://clinical-trials.github.io/Gina/#compliance/cpa) and [annual fee revenue](https://clinical-trials.github.io/Gina/#revenue)
+- [Medical advisory board](https://clinical-trials.github.io/Gina/#board), [protected research](https://clinical-trials.github.io/Gina/#research) and [sustainability advisory board](https://clinical-trials.github.io/Gina/#sustainability)
+- [Safety reporting](https://clinical-trials.github.io/Gina/#safety), [children and pets](https://clinical-trials.github.io/Gina/#family), [timeline](https://clinical-trials.github.io/Gina/#timeline) and [FAQ](https://clinical-trials.github.io/Gina/#faq)
+
+Choose a role at the top, then open its actions. The public simulation stores practice entries on the device. Use fictional references. For an actual patient, clinician or business, use the [Texas Department of Public Safety program](https://www.dps.texas.gov/section/compassionate-use-program) and [official CURT physician search](https://curt.dps.texas.gov/app/public/searchPhysician.xhtml).
+
+## Running the public site
+
+GitHub Pages serves these static files from the root of `main`. Run `python3 -m http.server 8000` in this directory and open `http://localhost:8000/` for a local review. JavaScript enables the role switcher and interactive desks. The linked PDF is available for reading or printing through the private review site.
+
+Public software edition **TX2-F140773FA9**.
